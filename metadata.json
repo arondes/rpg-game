@@ -1,0 +1,6 @@
+{
+  "name": "灰烬边境 · 像素 RPG",
+  "description": "HTML5 Canvas 像素风格策略地牢探险与回合制战斗 RPG 游戏",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

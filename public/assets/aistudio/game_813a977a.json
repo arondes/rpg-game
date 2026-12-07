@@ -1,0 +1,35 @@
+{
+  "MAP_WIDTH": 10,
+  "MAP_HEIGHT": 10,
+  "ENEMY_COUNT": 26,
+  "ITEM_COUNT": 24,
+  "SIGN_COUNT": 3,
+  "JOBS": [
+    "warrior",
+    "mage"
+  ],
+  "INVENTORY_LIMITS": {
+    "potions": 20,
+    "scrolls": 20,
+    "weapons": 20,
+    "armors": 20
+  },
+  "SPECIAL_LOCATION_COUNTS": {
+    "SHOP": 3,
+    "INN": 2,
+    "TAVERN": 1,
+    "SHRINE": 2,
+    "SPRING": 2
+  },
+  "DEFENSE_SCALING_FACTOR": 15,
+  "MAX_DAMAGE_REDUCTION": 0.75,
+  "EXP_BASE": 80,
+  "EXP_EXPONENT": 1.2,
+  "STARTING_GOLD": 100,
+  "STARTING_POTIONS": 2,
+  "TALENT_POINTS_PER_LEVEL": 1,
+  "ZONE_MID_DEPTH": 7,
+  "ZONE_CORE_DEPTH": 13,
+  "CORE_ELITE_COUNT": 2,
+  "KEY_DROP_CHANCE": 0.6
+}

@@ -1,0 +1,1104 @@
+{
+  "weapons": [
+    {
+      "name": "木棍",
+      "item_type": "weapon",
+      "value": 5,
+      "shop_value": 10,
+      "ATK": 2,
+      "damage_range": [
+        1,
+        3
+      ],
+      "job_restriction": null
+    },
+    {
+      "name": "匕首",
+      "item_type": "weapon",
+      "value": 11,
+      "shop_value": 22,
+      "ATK": 3,
+      "damage_range": [
+        2,
+        4
+      ],
+      "job_restriction": null
+    },
+    {
+      "name": "短剑",
+      "item_type": "weapon",
+      "value": 29,
+      "shop_value": 58,
+      "ATK": 5,
+      "damage_range": [
+        3,
+        6
+      ],
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "长剑",
+      "item_type": "weapon",
+      "value": 46,
+      "shop_value": 92,
+      "ATK": 7,
+      "damage_range": [
+        4,
+        8
+      ],
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "战斧",
+      "item_type": "weapon",
+      "value": 59,
+      "shop_value": 118,
+      "ATK": 8,
+      "damage_range": [
+        5,
+        9
+      ],
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "双手剑",
+      "item_type": "weapon",
+      "value": 90,
+      "shop_value": 180,
+      "ATK": 10,
+      "damage_range": [
+        7,
+        12
+      ],
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "法杖",
+      "item_type": "weapon",
+      "value": 11,
+      "shop_value": 22,
+      "ATK": 3,
+      "damage_range": [
+        2,
+        4
+      ],
+      "job_restriction": [
+        "mage"
+      ]
+    },
+    {
+      "name": "水晶法杖",
+      "item_type": "weapon",
+      "value": 29,
+      "shop_value": 58,
+      "ATK": 5,
+      "damage_range": [
+        3,
+        6
+      ],
+      "job_restriction": [
+        "mage"
+      ]
+    },
+    {
+      "name": "奥术权杖",
+      "item_type": "weapon",
+      "value": 40,
+      "shop_value": 80,
+      "ATK": 6,
+      "damage_range": [
+        4,
+        7
+      ],
+      "job_restriction": [
+        "mage"
+      ]
+    },
+    {
+      "name": "橡木法杖",
+      "item_type": "weapon",
+      "value": 19,
+      "shop_value": 38,
+      "ATK": 4,
+      "damage_range": [
+        3,
+        6
+      ],
+      "job_restriction": [
+        "mage"
+      ]
+    },
+    {
+      "name": "淬炼战斧",
+      "item_type": "weapon",
+      "value": 74,
+      "shop_value": 148,
+      "ATK": 9,
+      "damage_range": [
+        6,
+        10
+      ],
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "破甲长剑",
+      "item_type": "weapon",
+      "value": 59,
+      "shop_value": 118,
+      "ATK": 8,
+      "damage_range": [
+        5,
+        9
+      ],
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "奥术之刃",
+      "item_type": "weapon",
+      "value": 46,
+      "shop_value": 92,
+      "ATK": 7,
+      "damage_range": [
+        4,
+        8
+      ],
+      "job_restriction": [
+        "mage"
+      ]
+    },
+    {
+      "name": "猎人短弓",
+      "item_type": "weapon",
+      "value": 16,
+      "shop_value": 32,
+      "ATK": 4,
+      "damage_range": [
+        3,
+        7
+      ],
+      "job_restriction": null
+    },
+    {
+      "name": "符文战锤",
+      "item_type": "weapon",
+      "value": 74,
+      "shop_value": 148,
+      "ATK": 9,
+      "damage_range": [
+        5,
+        11
+      ],
+      "job_restriction": [
+        "warrior"
+      ],
+      "special": {
+        "lifesteal": 0.1
+      }
+    },
+    {
+      "name": "黎明长剑",
+      "item_type": "weapon",
+      "value": 59,
+      "shop_value": 118,
+      "ATK": 8,
+      "damage_range": [
+        6,
+        10
+      ],
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "星辉法杖",
+      "item_type": "weapon",
+      "value": 46,
+      "shop_value": 92,
+      "ATK": 7,
+      "damage_range": [
+        5,
+        9
+      ],
+      "job_restriction": [
+        "mage"
+      ],
+      "special": {
+        "mp_regen": 3
+      }
+    },
+    {
+      "name": "学徒法杖",
+      "item_type": "weapon",
+      "value": 19,
+      "shop_value": 38,
+      "ATK": 4,
+      "damage_range": [
+        3,
+        5
+      ],
+      "job_restriction": [
+        "mage"
+      ]
+    },
+    {
+      "name": "龙牙匕首",
+      "item_type": "weapon",
+      "value": 34,
+      "shop_value": 68,
+      "ATK": 6,
+      "damage_range": [
+        4,
+        9
+      ],
+      "job_restriction": null,
+      "special": {
+        "crit": 0.12,
+        "crit_damage": 0.1
+      }
+    },
+    {
+      "name": "破魔匕首",
+      "item_type": "weapon",
+      "value": 24,
+      "shop_value": 48,
+      "ATK": 5,
+      "damage_range": [
+        3,
+        7
+      ],
+      "job_restriction": null,
+      "special": {
+        "crit": 0.08,
+        "mp_regen": 1
+      }
+    },
+    {
+      "name": "血饮剑",
+      "item_type": "weapon",
+      "value": 46,
+      "shop_value": 92,
+      "ATK": 7,
+      "damage_range": [
+        5,
+        9
+      ],
+      "job_restriction": [
+        "warrior"
+      ],
+      "special": {
+        "lifesteal": 0.15
+      }
+    },
+    {
+      "name": "刺客短刃",
+      "item_type": "weapon",
+      "value": 19,
+      "shop_value": 38,
+      "ATK": 4,
+      "damage_range": [
+        3,
+        6
+      ],
+      "job_restriction": null,
+      "special": {
+        "crit": 0.12
+      }
+    },
+    {
+      "name": "吸血之刃",
+      "item_type": "weapon",
+      "value": 40,
+      "shop_value": 80,
+      "ATK": 6,
+      "damage_range": [
+        4,
+        7
+      ],
+      "job_restriction": [
+        "warrior"
+      ],
+      "special": {
+        "lifesteal": 0.12
+      }
+    },
+    {
+      "name": "巨人之锤",
+      "item_type": "weapon",
+      "value": 128,
+      "shop_value": 256,
+      "ATK": 12,
+      "damage_range": [
+        9,
+        15
+      ],
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "霜铁短剑",
+      "item_type": "weapon",
+      "value": 34,
+      "shop_value": 68,
+      "ATK": 6,
+      "damage_range": [
+        4,
+        8
+      ],
+      "job_restriction": [
+        "warrior"
+      ],
+      "special": {
+        "crit": 0.05
+      },
+      "set": "frostiron"
+    },
+    {
+      "name": "霜铁法杖",
+      "item_type": "weapon",
+      "value": 29,
+      "shop_value": 58,
+      "ATK": 5,
+      "damage_range": [
+        3,
+        6
+      ],
+      "job_restriction": [
+        "mage"
+      ],
+      "special": {
+        "mp_regen": 1
+      },
+      "set": "frostiron"
+    },
+    {
+      "name": "血纹战斧",
+      "item_type": "weapon",
+      "value": 59,
+      "shop_value": 118,
+      "ATK": 8,
+      "damage_range": [
+        5,
+        9
+      ],
+      "job_restriction": [
+        "warrior"
+      ],
+      "special": {
+        "lifesteal": 0.08
+      },
+      "set": "bloodrune"
+    },
+    {
+      "name": "血纹匕首",
+      "item_type": "weapon",
+      "value": 29,
+      "shop_value": 58,
+      "ATK": 5,
+      "damage_range": [
+        3,
+        6
+      ],
+      "job_restriction": null,
+      "special": {
+        "lifesteal": 0.06,
+        "crit": 0.05
+      },
+      "set": "bloodrune"
+    },
+    {
+      "name": "秘银长剑",
+      "item_type": "weapon",
+      "value": 74,
+      "shop_value": 148,
+      "ATK": 9,
+      "damage_range": [
+        6,
+        10
+      ],
+      "job_restriction": [
+        "warrior"
+      ],
+      "special": {
+        "mp_regen": 1
+      },
+      "set": "mithril"
+    },
+    {
+      "name": "秘银法杖",
+      "item_type": "weapon",
+      "value": 54,
+      "shop_value": 108,
+      "ATK": 7,
+      "damage_range": [
+        4,
+        7
+      ],
+      "job_restriction": [
+        "mage"
+      ],
+      "special": {
+        "mp_regen": 2
+      },
+      "set": "mithril"
+    },
+    {
+      "name": "龙魂之刃",
+      "item_type": "weapon",
+      "value": 155,
+      "shop_value": 310,
+      "ATK": 13,
+      "damage_range": [
+        8,
+        14
+      ],
+      "job_restriction": [
+        "warrior"
+      ],
+      "special": {
+        "crit": 0.1,
+        "spell_fire": 0.15
+      },
+      "set": "dragonheart"
+    }
+  ],
+  "armors": [
+    {
+      "name": "布衣",
+      "item_type": "armor",
+      "value": 10,
+      "shop_value": 20,
+      "DEF": 1,
+      "job_restriction": null
+    },
+    {
+      "name": "粗布甲",
+      "item_type": "armor",
+      "value": 25,
+      "shop_value": 50,
+      "DEF": 2,
+      "job_restriction": null
+    },
+    {
+      "name": "皮甲",
+      "item_type": "armor",
+      "value": 44,
+      "shop_value": 88,
+      "DEF": 3,
+      "job_restriction": [
+        "warrior",
+        "mage"
+      ]
+    },
+    {
+      "name": "硬皮甲",
+      "item_type": "armor",
+      "value": 44,
+      "shop_value": 88,
+      "DEF": 3,
+      "job_restriction": [
+        "warrior",
+        "mage"
+      ]
+    },
+    {
+      "name": "鳞甲",
+      "item_type": "armor",
+      "value": 88,
+      "shop_value": 176,
+      "DEF": 5,
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "锁子甲",
+      "item_type": "armor",
+      "value": 112,
+      "shop_value": 224,
+      "DEF": 6,
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "秘银甲",
+      "item_type": "armor",
+      "value": 138,
+      "shop_value": 276,
+      "DEF": 7,
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "板甲",
+      "item_type": "armor",
+      "value": 166,
+      "shop_value": 332,
+      "DEF": 8,
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "龙鳞甲",
+      "item_type": "armor",
+      "value": 194,
+      "shop_value": 388,
+      "DEF": 9,
+      "job_restriction": [
+        "warrior"
+      ]
+    },
+    {
+      "name": "龙魂铠甲",
+      "item_type": "armor",
+      "value": 220,
+      "shop_value": 440,
+      "DEF": 10,
+      "job_restriction": [
+        "warrior"
+      ],
+      "special": {
+        "thorns": 0.15,
+        "spell_fire": 0.1
+      },
+      "set": "dragonheart"
+    },
+    {
+      "name": "丝质长袍",
+      "item_type": "armor",
+      "value": 25,
+      "shop_value": 50,
+      "DEF": 2,
+      "job_restriction": [
+        "mage"
+      ]
+    },
+    {
+      "name": "法师袍",
+      "item_type": "armor",
+      "value": 44,
+      "shop_value": 88,
+      "DEF": 3,
+      "job_restriction": [
+        "mage"
+      ]
+    },
+    {
+      "name": "星辰长袍",
+      "item_type": "armor",
+      "value": 65,
+      "shop_value": 130,
+      "DEF": 4,
+      "job_restriction": [
+        "mage"
+      ]
+    },
+    {
+      "name": "旅者斗篷",
+      "item_type": "armor",
+      "value": 25,
+      "shop_value": 50,
+      "DEF": 2,
+      "job_restriction": null,
+      "special": {
+        "dodge": 0.08
+      }
+    },
+    {
+      "name": "符文板甲",
+      "item_type": "armor",
+      "value": 166,
+      "shop_value": 332,
+      "DEF": 8,
+      "job_restriction": [
+        "warrior"
+      ],
+      "special": {
+        "thorns": 0.15
+      }
+    },
+    {
+      "name": "月纹长袍",
+      "item_type": "armor",
+      "value": 65,
+      "shop_value": 130,
+      "DEF": 4,
+      "job_restriction": [
+        "mage"
+      ]
+    },
+    {
+      "name": "秘法护腕",
+      "item_type": "armor",
+      "value": 44,
+      "shop_value": 88,
+      "DEF": 3,
+      "job_restriction": null,
+      "special": {
+        "mp_regen": 2
+      }
+    },
+    {
+      "name": "荆棘斗篷",
+      "item_type": "armor",
+      "value": 44,
+      "shop_value": 88,
+      "DEF": 3,
+      "job_restriction": null,
+      "special": {
+        "thorns": 0.12,
+        "dodge": 0.05
+      }
+    },
+    {
+      "name": "游侠皮甲",
+      "item_type": "armor",
+      "value": 65,
+      "shop_value": 130,
+      "DEF": 4,
+      "job_restriction": [
+        "warrior",
+        "mage"
+      ],
+      "special": {
+        "dodge": 0.1
+      }
+    },
+    {
+      "name": "猎人皮甲",
+      "item_type": "armor",
+      "value": 44,
+      "shop_value": 88,
+      "DEF": 3,
+      "job_restriction": null,
+      "special": {
+        "thorns": 0.12
+      }
+    },
+    {
+      "name": "轻羽斗篷",
+      "item_type": "armor",
+      "value": 44,
+      "shop_value": 88,
+      "DEF": 3,
+      "job_restriction": null,
+      "special": {
+        "dodge": 0.08
+      }
+    },
+    {
+      "name": "冥想长袍",
+      "item_type": "armor",
+      "value": 25,
+      "shop_value": 50,
+      "DEF": 2,
+      "job_restriction": [
+        "mage"
+      ],
+      "special": {
+        "mp_regen": 2
+      }
+    },
+    {
+      "name": "荆棘护甲",
+      "item_type": "armor",
+      "value": 65,
+      "shop_value": 130,
+      "DEF": 4,
+      "job_restriction": [
+        "warrior",
+        "mage"
+      ],
+      "special": {
+        "thorns": 0.18
+      }
+    },
+    {
+      "name": "守护者板甲",
+      "item_type": "armor",
+      "value": 194,
+      "shop_value": 388,
+      "DEF": 9,
+      "job_restriction": [
+        "warrior"
+      ],
+      "special": {
+        "thorns": 0.1
+      }
+    },
+    {
+      "name": "霜铁护甲",
+      "item_type": "armor",
+      "value": 65,
+      "shop_value": 130,
+      "DEF": 4,
+      "job_restriction": [
+        "warrior",
+        "mage"
+      ],
+      "special": {
+        "crit": 0.03
+      },
+      "set": "frostiron"
+    },
+    {
+      "name": "血纹长袍",
+      "item_type": "armor",
+      "value": 44,
+      "shop_value": 88,
+      "DEF": 3,
+      "job_restriction": [
+        "warrior",
+        "mage"
+      ],
+      "special": {
+        "lifesteal": 0.05
+      },
+      "set": "bloodrune"
+    },
+    {
+      "name": "秘银胸甲",
+      "item_type": "armor",
+      "value": 112,
+      "shop_value": 224,
+      "DEF": 6,
+      "job_restriction": [
+        "warrior"
+      ],
+      "special": {
+        "mp_regen": 1
+      },
+      "set": "mithril"
+    },
+    {
+      "name": "秘银兜帽",
+      "item_type": "armor",
+      "value": 44,
+      "shop_value": 88,
+      "DEF": 3,
+      "job_restriction": [
+        "mage"
+      ],
+      "special": {
+        "mp_regen": 2
+      },
+      "set": "mithril"
+    },
+    {
+      "name": "龙魂法袍",
+      "item_type": "armor",
+      "value": 210,
+      "shop_value": 420,
+      "DEF": 5,
+      "job_restriction": [
+        "mage"
+      ],
+      "special": {
+        "spell_fire": 0.15,
+        "spell_lightning": 0.15
+      },
+      "set": "dragonheart"
+    }
+  ],
+  "potions": [
+    {
+      "name": "小型生命药水",
+      "item_type": "potion",
+      "value": 10,
+      "shop_value": 15,
+      "effect": "HP",
+      "heal_value": 20,
+      "min_level": 1
+    },
+    {
+      "name": "中型生命药水",
+      "item_type": "potion",
+      "value": 30,
+      "shop_value": 40,
+      "effect": "HP",
+      "heal_value": 50,
+      "min_level": 3
+    },
+    {
+      "name": "大型生命药水",
+      "item_type": "potion",
+      "value": 55,
+      "shop_value": 75,
+      "effect": "HP",
+      "heal_value": 100,
+      "min_level": 5
+    },
+    {
+      "name": "魔法药剂",
+      "item_type": "potion",
+      "value": 20,
+      "shop_value": 25,
+      "effect": "MP",
+      "heal_value": 30,
+      "min_level": 2
+    },
+    {
+      "name": "大型魔法药剂",
+      "item_type": "potion",
+      "value": 45,
+      "shop_value": 60,
+      "effect": "MP",
+      "heal_value": 60,
+      "min_level": 4
+    },
+    {
+      "name": "旅行者补给",
+      "item_type": "potion",
+      "value": 25,
+      "shop_value": 32,
+      "effect": "BOTH",
+      "heal_value": 45,
+      "min_level": 1
+    },
+    {
+      "name": "特效生命药水",
+      "item_type": "potion",
+      "value": 80,
+      "shop_value": 100,
+      "effect": "HP",
+      "heal_value": 160,
+      "min_level": 6
+    },
+    {
+      "name": "全能药剂",
+      "item_type": "potion",
+      "value": 55,
+      "shop_value": 80,
+      "effect": "BOTH",
+      "heal_value": 40,
+      "min_level": 3
+    }
+  ],
+  "scrolls": [
+    {
+      "name": "英勇打击卷轴",
+      "item_type": "scroll",
+      "value": 50,
+      "shop_value": 75,
+      "spell_enum": "HEROIC_STRIKE"
+    },
+    {
+      "name": "火球冲击卷轴",
+      "item_type": "scroll",
+      "value": 60,
+      "shop_value": 90,
+      "spell_enum": "FIREBALL_IMPACT"
+    },
+    {
+      "name": "微光治疗卷轴",
+      "item_type": "scroll",
+      "value": 65,
+      "shop_value": 98,
+      "spell_enum": "GLIMMER_HEAL"
+    },
+    {
+      "name": "强效治疗卷轴",
+      "item_type": "scroll",
+      "value": 75,
+      "shop_value": 113,
+      "spell_enum": "GREATER_HEAL"
+    },
+    {
+      "name": "冰霜箭卷轴",
+      "item_type": "scroll",
+      "value": 75,
+      "shop_value": 113,
+      "spell_enum": "FROST_BOLT"
+    },
+    {
+      "name": "战场绷带卷轴",
+      "item_type": "scroll",
+      "value": 80,
+      "shop_value": 120,
+      "spell_enum": "BATTLEFIELD_BANDAGE"
+    },
+    {
+      "name": "冰锥术卷轴",
+      "item_type": "scroll",
+      "value": 90,
+      "shop_value": 135,
+      "spell_enum": "CONE_OF_COLD"
+    },
+    {
+      "name": "完全治愈卷轴",
+      "item_type": "scroll",
+      "value": 110,
+      "shop_value": 165,
+      "spell_enum": "FULL_HEAL"
+    },
+    {
+      "name": "陨石天降卷轴",
+      "item_type": "scroll",
+      "value": 140,
+      "shop_value": 210,
+      "spell_enum": "METEOR_STORM"
+    },
+    {
+      "name": "吸血冲击卷轴",
+      "item_type": "scroll",
+      "value": 160,
+      "shop_value": 240,
+      "spell_enum": "VAMPIRIC_BLAST"
+    },
+    {
+      "name": "横扫卷轴",
+      "item_type": "scroll",
+      "value": 55,
+      "shop_value": 82,
+      "spell_enum": "CLEAVE"
+    },
+    {
+      "name": "奥术飞弹卷轴",
+      "item_type": "scroll",
+      "value": 58,
+      "shop_value": 87,
+      "spell_enum": "ARCANE_MISSILES"
+    },
+    {
+      "name": "钢铁意志卷轴",
+      "item_type": "scroll",
+      "value": 72,
+      "shop_value": 108,
+      "spell_enum": "IRON_WILL"
+    },
+    {
+      "name": "嗜血斩卷轴",
+      "item_type": "scroll",
+      "value": 105,
+      "shop_value": 158,
+      "spell_enum": "BLOODLETTING"
+    },
+    {
+      "name": "法力虹吸卷轴",
+      "item_type": "scroll",
+      "value": 88,
+      "shop_value": 132,
+      "spell_enum": "MANA_SIPHON"
+    },
+    {
+      "name": "凤凰之焰卷轴",
+      "item_type": "scroll",
+      "value": 150,
+      "shop_value": 225,
+      "spell_enum": "PHOENIX_FLAME"
+    },
+    {
+      "name": "守护之光卷轴",
+      "item_type": "scroll",
+      "value": 150,
+      "shop_value": 225,
+      "spell_enum": "GUARDIAN_LIGHT"
+    },
+    {
+      "name": "盾墙卷轴",
+      "item_type": "scroll",
+      "value": 70,
+      "shop_value": 105,
+      "spell_enum": "SHIELD_WALL"
+    },
+    {
+      "name": "战吼卷轴",
+      "item_type": "scroll",
+      "value": 100,
+      "shop_value": 150,
+      "spell_enum": "WAR_CRY"
+    },
+    {
+      "name": "灼烧卷轴",
+      "item_type": "scroll",
+      "value": 62,
+      "shop_value": 93,
+      "spell_enum": "SCORCH"
+    },
+    {
+      "name": "破甲击卷轴",
+      "item_type": "scroll",
+      "value": 100,
+      "shop_value": 150,
+      "spell_enum": "ARMOR_BREAK"
+    },
+    {
+      "name": "冰封卷轴",
+      "item_type": "scroll",
+      "value": 125,
+      "shop_value": 188,
+      "spell_enum": "FROST_PRISON"
+    },
+    {
+      "name": "奥术强化卷轴",
+      "item_type": "scroll",
+      "value": 135,
+      "shop_value": 202,
+      "spell_enum": "ARCANE_EMPOWER"
+    },
+    {
+      "name": "圣光护盾卷轴",
+      "item_type": "scroll",
+      "value": 78,
+      "shop_value": 117,
+      "spell_enum": "SHIELD_OF_LIGHT"
+    },
+    {
+      "name": "雷霆一击卷轴",
+      "item_type": "scroll",
+      "value": 118,
+      "shop_value": 177,
+      "spell_enum": "THUNDER_STRIKE"
+    },
+    {
+      "name": "生命虹吸卷轴",
+      "item_type": "scroll",
+      "value": 130,
+      "shop_value": 195,
+      "spell_enum": "SIPHON_LIFE"
+    },
+    {
+      "name": "裂地击卷轴",
+      "item_type": "scroll",
+      "value": 108,
+      "shop_value": 162,
+      "spell_enum": "SHATTER_STRIKE"
+    },
+    {
+      "name": "雷击卷轴",
+      "item_type": "scroll",
+      "value": 66,
+      "shop_value": 99,
+      "spell_enum": "THUNDER_BOLT"
+    },
+    {
+      "name": "毒雾卷轴",
+      "item_type": "scroll",
+      "value": 86,
+      "shop_value": 129,
+      "spell_enum": "VENOM_CLOUD"
+    },
+    {
+      "name": "圣光裁决卷轴",
+      "item_type": "scroll",
+      "value": 168,
+      "shop_value": 252,
+      "spell_enum": "JUDGEMENT"
+    }
+  ]
+}

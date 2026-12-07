@@ -1,0 +1,59 @@
+{
+  "templates": [
+    {
+      "id": "clear",
+      "name": "清剿委托",
+      "desc": "请人清理附近的威胁。",
+      "metric": "kills",
+      "need": 5,
+      "gold": 80,
+      "exp": 40
+    },
+    {
+      "id": "elite",
+      "name": "精英悬赏",
+      "desc": "有人出高价要精英的脑袋。",
+      "metric": "elites",
+      "need": 1,
+      "gold": 180,
+      "exp": 120
+    },
+    {
+      "id": "explore",
+      "name": "测绘委托",
+      "desc": "商会想知道这带地形。",
+      "metric": "steps",
+      "need": 60,
+      "gold": 100,
+      "exp": 30
+    },
+    {
+      "id": "event",
+      "name": "异象调查",
+      "desc": "最近怪事频发，去看看吧。",
+      "metric": "events",
+      "need": 3,
+      "gold": 140,
+      "exp": 70
+    },
+    {
+      "id": "elite2",
+      "name": "双精英悬赏",
+      "desc": "两个精英都有人要。",
+      "metric": "elites",
+      "need": 2,
+      "gold": 320,
+      "exp": 220
+    },
+    {
+      "id": "grind",
+      "name": "大额清剿",
+      "desc": "积少成多，也是一笔钱。",
+      "metric": "kills",
+      "need": 12,
+      "gold": 200,
+      "exp": 100
+    }
+  ],
+  "slots": 3
+}
