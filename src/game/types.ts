@@ -3,6 +3,14 @@ export type DifficultyId = 'easy' | 'normal' | 'hard';
 export type ElementType = 'physical' | 'fire' | 'ice' | 'lightning' | 'holy' | 'poison' | 'shadow';
 export type StatusKind = 'buff' | 'debuff' | 'dot' | 'stun' | 'chill' | 'shock' | 'vulnerable' | 'block';
 export type ZoneId = 'outer' | 'mid' | 'core';
+export type BiomeId = 'meadow' | 'swamp' | 'frost' | 'ruins' | 'ashland';
+export type RelicId =
+  | 'ash_heart'
+  | 'breaker_badge'
+  | 'blood_chalice'
+  | 'frost_prism'
+  | 'fortune_coin'
+  | 'seer_eye';
 
 export type SpellId =
   | 'HEROIC_STRIKE'
@@ -113,6 +121,13 @@ export interface SpellSpec {
 
 export type SpecialStats = Record<string, number>;
 
+export interface StoredAffix {
+  id: string;
+  key: string;
+  value: number;
+  sourceName: string;
+}
+
 export interface WeaponItem {
   itemId: string;
   itemType: 'weapon';
@@ -124,6 +139,7 @@ export interface WeaponItem {
   jobRestriction: JobId[] | null;
   special?: SpecialStats;
   setId?: string | null;
+  element?: ElementType | null;
   upgradeLevel?: number;
   isEmpty?: boolean;
 }
@@ -222,10 +238,13 @@ export interface PlayerState {
   contract: ContractSpec | null;
   hermitGifts: string[];
   spellReadyRound: Record<string, number>;
+  essence: number;
+  storedAffixes: StoredAffix[];
   utilities: {
     torches: number;
     waystones: number;
   };
+  relics?: RelicId[];
 }
 
 export interface EnemyIntent {
@@ -271,6 +290,7 @@ export interface GameMapState {
   eliteEnemies: [number, number][];
   valuableTreasures: [number, number][];
   eventTiles: [number, number][];
+  biomes?: BiomeId[][];
 }
 
 export interface BountyItem {
@@ -296,11 +316,26 @@ export interface RunStats {
 }
 
 export type LogTone = 'normal' | 'good' | 'bad' | 'warn' | 'gold' | 'mp' | 'xp' | 'title' | 'dim';
+export type LogCategory = 'combat' | 'loot' | 'explore' | 'system';
 
 export interface LogMessage {
   id: string;
   text: string;
   tone: LogTone;
+  category?: LogCategory;
+  time?: string;
+}
+
+export interface CodexEnemyEntry {
+  seen: number;
+  defeated: number;
+}
+
+export interface CodexData {
+  enemies: Record<string, CodexEnemyEntry>;
+  items: string[];
+  spells: string[];
+  sets: string[];
 }
 
 export type RandomEventId =
@@ -315,7 +350,10 @@ export type RandomEventId =
   | 'old_well'
   | 'rune_slate'
   | 'hermit_hut'
-  | 'mirror_mage';
+  | 'mirror_mage'
+  | 'knight_clue'
+  | 'knight_camp'
+  | 'knight_finale';
 
 export interface EventChoiceOption {
   id: string;
@@ -334,11 +372,12 @@ export interface ActiveEventModal {
 
 export interface EliteRewardOption {
   id: string;
-  kind: 'scroll' | 'equip' | 'gold_potion';
+  kind: 'scroll' | 'equip' | 'gold_potion' | 'relic';
   label: string;
   detail: string;
   itemTemplate?: Record<string, unknown>;
   goldAmount?: number;
+  relicId?: RelicId;
 }
 
 export interface BattleAnimationCue {
@@ -365,6 +404,13 @@ export interface BattleContext {
   pendingDeathSummary: boolean;
   playerTookDamage?: boolean;
   reactionsTriggered?: number;
+  comboCount?: number;
+  maxCombo?: number;
+  damageDealt?: number;
+  damageTaken?: number;
+  healingDone?: number;
+  biome?: BiomeId;
+  ashHeartPrimed?: boolean;
   fromEventCoord?: [number, number] | null;
 }
 
@@ -379,6 +425,9 @@ export interface EquipSnapshot {
   lifesteal: number;
   thorns: number;
   mpRegen: number;
+  spellPower: number;
+  mpDiscount: number;
+  damageTaken: number;
   sets: string[];
   weapon: string;
   armor: string;
@@ -387,7 +436,18 @@ export interface EquipSnapshot {
 export interface EquipDiffMetric {
   key: keyof Pick<
     EquipSnapshot,
-    'atk' | 'defense' | 'dmgMin' | 'dmgMax' | 'crit' | 'critDmg' | 'dodge' | 'lifesteal' | 'thorns' | 'mpRegen'
+    | 'atk'
+    | 'defense'
+    | 'dmgMin'
+    | 'dmgMax'
+    | 'crit'
+    | 'critDmg'
+    | 'dodge'
+    | 'lifesteal'
+    | 'thorns'
+    | 'mpRegen'
+    | 'spellPower'
+    | 'mpDiscount'
   >;
   label: string;
   unit: 'flat' | 'pct' | 'int';
@@ -427,4 +487,8 @@ export interface GameState {
   battle: BattleContext | null;
   victoryTriggered: boolean;
   summaryMode: null | 'victory' | 'retire';
+  mapSeed?: string;
+  knightChainStage?: number;
+  recentLogs?: LogMessage[];
+  futureVersion?: number | null;
 }

@@ -1,32 +1,64 @@
 import React from 'react';
-import { Flame, Play, RotateCcw, Shield, Sparkles, Swords } from 'lucide-react';
+import { Check, Compass, Flame, Play, RotateCcw, Shield, Sparkles, Swords } from 'lucide-react';
 import { ART_ASSETS } from '../assets/art';
 import { BALANCE, JOB_NAMES } from '../game/data';
 import type { DifficultyId, JobId } from '../game/types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TitleScreenProps {
   name: string;
+  seed: string;
   job: JobId;
   difficulty: DifficultyId;
   hasSave: boolean;
   onNameChange: (val: string) => void;
+  onSeedChange: (val: string) => void;
   onJobChange: (val: JobId) => void;
   onDifficultyChange: (val: DifficultyId) => void;
   onStartNew: () => void;
   onContinueSave: () => void;
 }
 
+const DIFFICULTY_ORDER: DifficultyId[] = ['easy', 'normal', 'hard'];
+const JOB_ORDER: JobId[] = ['warrior', 'mage'];
+
 export const TitleScreen: React.FC<TitleScreenProps> = ({
   name,
+  seed,
   job,
   difficulty,
   hasSave,
   onNameChange,
+  onSeedChange,
   onJobChange,
   onDifficultyChange,
   onStartNew,
   onContinueSave,
 }) => {
+  const handleJobArrowKey = (e: React.KeyboardEvent<HTMLButtonElement>, current: JobId) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const idx = JOB_ORDER.indexOf(current);
+    const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    const nextIdx = (idx + delta + JOB_ORDER.length) % JOB_ORDER.length;
+    const nextJob = JOB_ORDER[nextIdx];
+    onJobChange(nextJob);
+    const buttons = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button[data-job]');
+    buttons?.[nextIdx]?.focus();
+  };
+
+  const handleDifficultyArrowKey = (e: React.KeyboardEvent<HTMLButtonElement>, current: DifficultyId) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    const idx = DIFFICULTY_ORDER.indexOf(current);
+    const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+    const nextIdx = (idx + delta + DIFFICULTY_ORDER.length) % DIFFICULTY_ORDER.length;
+    const nextDiff = DIFFICULTY_ORDER[nextIdx];
+    onDifficultyChange(nextDiff);
+    const buttons = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('button[data-difficulty]');
+    buttons?.[nextIdx]?.focus();
+  };
+
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-[#0b0e14] text-slate-100 flex items-center">
       {/* Full-bleed pixel key art backdrop */}
@@ -76,30 +108,50 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
         {/* Character Setup Panel */}
         <div className="rpg-panel rounded-lg p-5 space-y-5">
-          {/* Name Input */}
-          <div>
-            <label htmlFor="hero-name-input" className="block text-xs font-semibold text-amber-300/90 mb-1.5">
-              冒险者名号
-            </label>
-            <input
-              id="hero-name-input"
-              type="text"
-              maxLength={14}
-              value={name}
-              onChange={(e) => onNameChange(e.target.value)}
-              placeholder={job === 'warrior' ? '灰烬剑士' : '边境术士'}
-              className="w-full bg-[#0b0e15] border border-[#473c2d] focus:border-amber-400 outline-none rounded px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500"
-            />
+          {/* Name & Optional Seed Input */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="hero-name-input" className="block text-xs font-semibold text-amber-300/90 mb-1.5">
+                冒险者名号
+              </label>
+              <input
+                id="hero-name-input"
+                type="text"
+                maxLength={14}
+                value={name}
+                onChange={(e) => onNameChange(e.target.value)}
+                placeholder={job === 'warrior' ? '灰烬剑士' : '边境术士'}
+                className="w-full bg-[#0b0e15] border border-[#473c2d] focus:border-amber-400 outline-none rounded px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500"
+              />
+            </div>
+            <div>
+              <label htmlFor="map-seed-input" className="block text-xs font-semibold text-amber-300/90 mb-1.5">
+                地图种子（可选，留空随机）
+              </label>
+              <input
+                id="map-seed-input"
+                type="text"
+                maxLength={24}
+                value={seed}
+                onChange={(e) => onSeedChange(e.target.value)}
+                placeholder="例如 ASHEN01"
+                className="w-full bg-[#0b0e15] border border-[#473c2d] focus:border-amber-400 outline-none rounded px-3 py-2 text-sm font-mono text-slate-100 placeholder:text-slate-500"
+              />
+            </div>
           </div>
 
           {/* Job Selection Cards */}
           <div>
             <div className="text-xs font-semibold text-amber-300/90 mb-2">选择职业</div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="radiogroup" aria-label="选择职业">
               <button
                 type="button"
+                data-job="warrior"
+                data-active={job === 'warrior' ? 'true' : 'false'}
+                aria-pressed={job === 'warrior'}
                 onClick={() => onJobChange('warrior')}
-                className={`text-left p-3 rounded border transition-colors flex items-center gap-3 cursor-pointer ${
+                onKeyDown={(e) => handleJobArrowKey(e, 'warrior')}
+                className={`text-left p-3 rounded border transition-colors flex items-center gap-3 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
                   job === 'warrior'
                     ? 'bg-amber-950/55 border-amber-400 shadow-[0_0_0_1px_rgba(251,191,36,0.35)]'
                     : 'bg-[#171c28] border-[#394154] hover:border-amber-500/60'
@@ -113,10 +165,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     className="w-full h-full object-cover"
                   />
                 </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 font-bold text-amber-100 text-sm">
-                    <Swords className="w-4 h-4 text-rose-400 shrink-0" />
-                    <span>{JOB_NAMES.warrior}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1.5 font-bold text-amber-100 text-sm">
+                    <span className="flex items-center gap-1.5">
+                      <Swords className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span>{JOB_NAMES.warrior}</span>
+                    </span>
+                    {job === 'warrior' && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
                   </div>
                   <div className="text-xs text-slate-300 mt-1 leading-snug">
                     高血厚防 · 武器伤害额外 +20% · 破阵硬汉
@@ -126,8 +181,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
               <button
                 type="button"
+                data-job="mage"
+                data-active={job === 'mage' ? 'true' : 'false'}
+                aria-pressed={job === 'mage'}
                 onClick={() => onJobChange('mage')}
-                className={`text-left p-3 rounded border transition-colors flex items-center gap-3 cursor-pointer ${
+                onKeyDown={(e) => handleJobArrowKey(e, 'mage')}
+                className={`text-left p-3 rounded border transition-colors flex items-center gap-3 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 ${
                   job === 'mage'
                     ? 'bg-indigo-950/60 border-sky-400 shadow-[0_0_0_1px_rgba(56,189,248,0.35)]'
                     : 'bg-[#171c28] border-[#394154] hover:border-sky-400/60'
@@ -141,10 +200,13 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                     className="w-full h-full object-cover"
                   />
                 </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 font-bold text-sky-100 text-sm">
-                    <Sparkles className="w-4 h-4 text-sky-400 shrink-0" />
-                    <span>{JOB_NAMES.mage}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1.5 font-bold text-sky-100 text-sm">
+                    <span className="flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-sky-400 shrink-0" />
+                      <span>{JOB_NAMES.mage}</span>
+                    </span>
+                    {job === 'mage' && <Check className="w-3.5 h-3.5 text-sky-300 shrink-0" />}
                   </div>
                   <div className="text-xs text-slate-300 mt-1 leading-snug">
                     充沛魔力 · 施法蓝耗 7 折 · 元素反应大师
@@ -157,30 +219,39 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           {/* Difficulty Selector */}
           <div>
             <div className="text-xs font-semibold text-amber-300/90 mb-2">边境难度</div>
-            <div className="grid grid-cols-3 gap-2">
-              {(['easy', 'normal', 'hard'] as DifficultyId[]).map((d) => {
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="边境难度">
+              {DIFFICULTY_ORDER.map((d) => {
                 const preset = BALANCE.DIFFICULTY_PRESETS[d];
                 const active = difficulty === d;
                 return (
                   <button
                     key={d}
                     type="button"
+                    data-difficulty={d}
+                    data-active={active ? 'true' : 'false'}
+                    aria-pressed={active}
                     onClick={() => onDifficultyChange(d)}
-                    className={`px-3 py-2 rounded border text-left transition-colors cursor-pointer ${
+                    onKeyDown={(e) => handleDifficultyArrowKey(e, d)}
+                    className={`min-h-[68px] px-3 py-2 rounded border text-left transition-colors cursor-pointer flex flex-col justify-between focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${
                       active
-                        ? 'bg-amber-900/50 border-amber-400 text-amber-100'
+                        ? 'bg-amber-900/50 border-amber-400 text-amber-100 shadow-[0_0_0_1px_rgba(251,191,36,0.35)]'
                         : 'bg-[#171c28] border-[#394154] text-slate-300 hover:border-slate-400'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 text-xs font-bold whitespace-nowrap">
-                      {d === 'hard' ? (
-                        <Flame className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                      ) : d === 'easy' ? (
-                        <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                      ) : null}
-                      <span>{preset.name}</span>
+                    <div className="flex items-center justify-between gap-1 text-xs font-bold whitespace-nowrap">
+                      <span className="flex items-center gap-1.5">
+                        {d === 'hard' ? (
+                          <Flame className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                        ) : d === 'easy' ? (
+                          <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        ) : (
+                          <Compass className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                        )}
+                        <span>{preset.name}</span>
+                      </span>
+                      {active && <Check className="w-3.5 h-3.5 text-amber-300 shrink-0" />}
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5 leading-tight">{preset.desc}</div>
+                    <div className="text-[11px] text-slate-400 mt-1 leading-tight">{preset.desc}</div>
                   </button>
                 );
               })}
@@ -209,6 +280,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
                 <span>继续上次存档</span>
               </button>
             )}
+
+            <PWAInstallButton />
           </div>
         </div>
 

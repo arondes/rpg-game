@@ -20,7 +20,7 @@ import {
   getSpellRole,
   hasElementReaction,
 } from '../game/combat';
-import { BALANCE, ELEMENT_NAMES, ENEMY_TRAITS, SPELL_BOOK } from '../game/data';
+import { BALANCE, BIOME_INFO, ELEMENT_NAMES, ENEMY_TRAITS, SPELL_BOOK } from '../game/data';
 import type {
   BattleAnimationCue,
   BattleContext,
@@ -40,6 +40,8 @@ interface BattleViewProps {
   cues: BattleAnimationCue[];
   logs: LogMessage[];
   drawer?: 'spells' | 'items';
+  focusTarget?: 'attack' | 'spells' | 'items';
+  spellFocusSeq?: number;
   onChangeDrawer?: (d: 'spells' | 'items') => void;
   onAttack: () => void;
   onBlock: () => void;
@@ -48,6 +50,7 @@ interface BattleViewProps {
   onFlee: () => void;
   onSelectTarget: (aliveIdx: number) => void;
   onClaimEliteReward: (opt: EliteRewardOption) => void;
+  onOpenLogs?: () => void;
   onDismissVictory?: () => void;
 }
 
@@ -70,6 +73,8 @@ export const BattleView: React.FC<BattleViewProps> = ({
   cues,
   logs,
   drawer: controlledDrawer,
+  focusTarget,
+  spellFocusSeq = 0,
   onChangeDrawer,
   onAttack,
   onBlock,
@@ -78,18 +83,39 @@ export const BattleView: React.FC<BattleViewProps> = ({
   onFlee,
   onSelectTarget,
   onClaimEliteReward,
+  onOpenLogs,
   onDismissVictory,
 }) => {
   const [internalDrawer, setInternalDrawer] = useState<'spells' | 'items'>('spells');
+  const [internalFocus, setInternalFocus] = useState<'attack' | 'spells' | 'items'>(
+    player.job === 'mage' ? 'spells' : 'attack'
+  );
   const drawer = controlledDrawer ?? internalDrawer;
+  const activeFocus = focusTarget ?? internalFocus;
+
   const setDrawer = (next: 'spells' | 'items') => {
     setInternalDrawer(next);
+    setInternalFocus(next);
     onChangeDrawer?.(next);
   };
-  const logEndRef = useRef<HTMLDivElement | null>(null);
+
+  const logBoxRef = useRef<HTMLDivElement | null>(null);
+  const firstSpellBtnRef = useRef<HTMLButtonElement | null>(null);
+
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (logBoxRef.current) {
+      logBoxRef.current.scrollTop = logBoxRef.current.scrollHeight;
+    }
   }, [logs.length]);
+
+  useEffect(() => {
+    if (activeFocus === 'spells' && drawer === 'spells' && !battle.ended && !battle.eliteRewardPending) {
+      const raf = window.requestAnimationFrame(() => {
+        firstSpellBtnRef.current?.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
+  }, [activeFocus, drawer, spellFocusSeq, battle.mainEnemy.id, battle.ended, battle.eliteRewardPending]);
 
   const totalConsumableUnits =
     player.inventory.potions.reduce((sum, p) => sum + (p.quantity ?? 1), 0) +
@@ -109,18 +135,40 @@ export const BattleView: React.FC<BattleViewProps> = ({
             <BattleCanvas
               job={player.job}
               zone={zone}
+              biome={battle.biome}
               battle={battle}
               cues={cues}
               onSelectTarget={onSelectTarget}
             />
-            <div className="absolute top-2.5 left-2.5 bg-[#0d1118]/90 border border-[#473c2d] px-2.5 py-1 rounded text-xs font-mono-num text-amber-200">
-              第 {battle.roundNo} 回合
-            </div>
-            {foes.length > 1 && (
-              <div className="absolute top-2.5 right-2.5 bg-[#0d1118]/90 border border-[#473c2d] px-2.5 py-1 rounded text-xs text-slate-300">
-                点击画布或右侧卡片切换目标 [T]
+            <div className="absolute top-2.5 inset-x-2.5 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="bg-[#0d1118]/90 border border-[#473c2d] px-2.5 py-1 rounded text-xs font-mono-num text-amber-200">
+                  第 {battle.roundNo} 回合
+                </div>
+                {battle.biome && (
+                  <div
+                    className="bg-[#0d1118]/90 border border-[#473c2d] px-2.5 py-1 rounded text-xs text-slate-200"
+                    style={{ borderColor: BIOME_INFO[battle.biome].accentColor }}
+                  >
+                    <span className="font-semibold" style={{ color: BIOME_INFO[battle.biome].accentColor }}>
+                      {BIOME_INFO[battle.biome].name}
+                    </span>
+                    <span className="text-slate-400"> · {BIOME_INFO[battle.biome].shortEffect}</span>
+                  </div>
+                )}
+                {(battle.comboCount ?? 0) >= 2 && (
+                  <div className="bg-[#1b120b]/95 border border-amber-500/70 px-2.5 py-1 rounded text-xs font-mono-num font-bold text-amber-300">
+                    连击 ×{battle.comboCount}
+                    {(battle.comboCount ?? 0) >= 5 ? ' (+25%)' : (battle.comboCount ?? 0) >= 3 ? ' (+15%)' : ''}
+                  </div>
+                )}
               </div>
-            )}
+              {foes.length > 1 && (
+                <div className="bg-[#0d1118]/90 border border-[#473c2d] px-2.5 py-1 rounded text-[11px] sm:text-xs text-slate-300">
+                  点击画布或右侧切换目标 [T]
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Command Deck */}
@@ -167,13 +215,26 @@ export const BattleView: React.FC<BattleViewProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={onAttack}
+                  onClick={() => {
+                    setInternalFocus('attack');
+                    onAttack();
+                  }}
                   disabled={battle.ended}
-                  className="rpg-btn rpg-btn-primary px-4 py-2 rounded text-sm"
+                  className={`rpg-btn px-4 py-2 rounded text-sm ${
+                    activeFocus === 'attack' ? 'rpg-btn-primary' : 'text-slate-200'
+                  }`}
                 >
                   <Swords className="w-4 h-4" />
-                  <span>物理攻击 [A]</span>
-                  <span className="font-mono-num text-xs text-amber-200">
+                  <span>
+                    {!player.weapon.isEmpty && player.weapon.element && player.weapon.element !== 'physical'
+                      ? `${ELEMENT_NAMES[player.weapon.element]}攻击 [A]`
+                      : '物理攻击 [A]'}
+                  </span>
+                  <span
+                    className={`font-mono-num text-xs ${
+                      activeFocus === 'attack' ? 'text-amber-200' : 'text-slate-400'
+                    }`}
+                  >
                     ({dmin}-{dmax})
                   </span>
                 </button>
@@ -191,20 +252,30 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
                 <button
                   type="button"
+                  aria-pressed={drawer === 'spells'}
                   onClick={() => setDrawer('spells')}
                   className={`rpg-btn px-3.5 py-2 rounded text-sm ${
-                    drawer === 'spells' ? 'border-amber-400 bg-[#252d3f] text-amber-200' : ''
+                    activeFocus === 'spells' && drawer === 'spells'
+                      ? 'bg-[#1e3a5f] border-sky-400 text-sky-50 font-bold shadow-[0_0_0_1px_rgba(56,189,248,0.45)]'
+                      : drawer === 'spells'
+                      ? 'border-amber-400 bg-[#252d3f] text-amber-200'
+                      : ''
                   }`}
                 >
-                  <Sparkles className="w-4 h-4 text-violet-300" />
+                  <Sparkles className="w-4 h-4 text-sky-300" />
                   <span>法术书 ({player.spells.length}) [S]</span>
                 </button>
 
                 <button
                   type="button"
+                  aria-pressed={drawer === 'items'}
                   onClick={() => setDrawer('items')}
                   className={`rpg-btn px-3.5 py-2 rounded text-sm ${
-                    drawer === 'items' ? 'border-amber-400 bg-[#252d3f] text-amber-200' : ''
+                    activeFocus === 'items' && drawer === 'items'
+                      ? 'bg-[#144335] border-emerald-400 text-emerald-50 font-bold shadow-[0_0_0_1px_rgba(52,211,153,0.4)]'
+                      : drawer === 'items'
+                      ? 'border-emerald-400 bg-[#1a2c29] text-emerald-200'
+                      : ''
                   }`}
                 >
                   <FlaskConical className="w-4 h-4 text-emerald-400" />
@@ -237,55 +308,70 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
               {/* Spells or Items Sub-Deck */}
               {drawer === 'spells' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 max-h-[210px] overflow-y-auto pr-1">
-                  {player.spells.map((sid, idx) => {
-                    const spec = SPELL_BOOK[sid];
-                    const mpCost = getSpellMpCost(sid, player);
-                    const cdLeft = BALANCE.SPELL_COOLDOWN_ENABLED
-                      ? getSpellCooldownLeft(player, sid, battle.roundNo)
-                      : 0;
-                    const cantAfford = player.MP < mpCost;
-                    const disabled = battle.ended || cdLeft > 0 || cantAfford;
-                    const dmgEff = spec.effects.find((e) => e.type === 'DAMAGE');
-                    const elem = dmgEff?.element;
-                    const reactionReady = elem && targetFoe ? hasElementReaction(targetFoe, elem) : false;
-                    const details = getSpellDetailLines(sid, player);
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2 max-h-[210px] overflow-y-auto p-0.5 pr-1">
+                  {(() => {
+                    const firstUsableIdx = player.spells.findIndex((s) => {
+                      const c = BALANCE.SPELL_COOLDOWN_ENABLED ? getSpellCooldownLeft(player, s, battle.roundNo) : 0;
+                      return c === 0 && player.MP >= getSpellMpCost(s, player, battle.biome);
+                    });
+                    const targetSpellIdx = firstUsableIdx >= 0 ? firstUsableIdx : 0;
+                    return player.spells.map((sid, idx) => {
+                      const spec = SPELL_BOOK[sid];
+                      const mpCost = getSpellMpCost(sid, player, battle.biome);
+                      const cdLeft = BALANCE.SPELL_COOLDOWN_ENABLED
+                        ? getSpellCooldownLeft(player, sid, battle.roundNo)
+                        : 0;
+                      const cantAfford = player.MP < mpCost;
+                      const disabled = battle.ended || cdLeft > 0 || cantAfford;
+                      const dmgEff = spec.effects.find((e) => e.type === 'DAMAGE');
+                      const elem = dmgEff?.element;
+                      const reactionReady = elem && targetFoe ? hasElementReaction(targetFoe, elem) : false;
+                      const details = getSpellDetailLines(sid, player);
+                      const isPrimarySpell = idx === targetSpellIdx;
 
-                    return (
-                      <button
-                        key={sid}
-                        type="button"
-                        disabled={disabled}
-                        onClick={() => onCastSpell(sid)}
-                        className={`text-left p-2.5 rounded border transition-colors cursor-pointer ${
-                          disabled
-                            ? 'bg-[#111520] border-[#282f3f] opacity-55 cursor-not-allowed'
-                            : reactionReady
-                            ? 'bg-amber-950/45 border-amber-400 hover:bg-amber-900/50'
-                            : 'bg-[#171c28] border-[#394154] hover:border-sky-400'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 text-xs font-bold">
-                          <span className="text-slate-100 truncate">
-                            {idx < 9 ? `[${idx + 1}] ` : ''}
-                            {spec.name}
-                          </span>
-                          <span className="font-mono-num text-sky-300 shrink-0">
-                            {cdLeft > 0 ? `冷却 ${cdLeft}T` : `${mpCost} MP`}
-                          </span>
-                        </div>
-                        <div className="text-[11px] text-slate-300 mt-1 truncate">
-                          {details[0] ?? getSpellRole(sid)}
-                        </div>
-                        {reactionReady && elem && (
-                          <div className="flex items-center gap-1 text-[11px] text-amber-300 font-semibold mt-0.5">
-                            <Flame className="w-3 h-3 shrink-0" />
-                            <span>可触发{ELEMENT_NAMES[elem]}元素反应！</span>
+                      return (
+                        <button
+                          key={sid}
+                          ref={isPrimarySpell ? firstSpellBtnRef : undefined}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => onCastSpell(sid)}
+                          className={`text-left p-2.5 rounded border transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-sky-400 ${
+                            disabled
+                              ? 'bg-[#111520] border-[#282f3f] opacity-55 cursor-not-allowed'
+                              : reactionReady
+                              ? 'bg-amber-950/45 border-amber-400 hover:bg-amber-900/50'
+                              : activeFocus === 'spells' && isPrimarySpell
+                              ? 'bg-[#1a2438] border-sky-400/90 hover:border-sky-300'
+                              : 'bg-[#171c28] border-[#394154] hover:border-sky-400'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs font-bold">
+                            <span className="text-slate-100 truncate">
+                              {idx < 9 ? `[${idx + 1}] ` : ''}
+                              {spec.name}
+                            </span>
+                            <span className="font-mono-num text-sky-300 shrink-0">
+                              {cdLeft > 0
+                                ? `冷却 ${cdLeft}T`
+                                : spec.hpCost
+                                ? `${mpCost}MP · -${spec.hpCost < 1 ? `${Math.round(spec.hpCost * 100)}%HP` : `${spec.hpCost}HP`}`
+                                : `${mpCost} MP`}
+                            </span>
                           </div>
-                        )}
-                      </button>
-                    );
-                  })}
+                          <div className="text-[11px] text-slate-300 mt-1 truncate">
+                            {details[0] ?? getSpellRole(sid)}
+                          </div>
+                          {reactionReady && elem && (
+                            <div className="flex items-center gap-1 text-[11px] text-amber-300 font-semibold mt-0.5">
+                              <Flame className="w-3 h-3 shrink-0" />
+                              <span>可触发{ELEMENT_NAMES[elem]}元素反应！</span>
+                            </div>
+                          )}
+                        </button>
+                      );
+                    });
+                  })()}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-[210px] overflow-y-auto pr-1">
@@ -343,15 +429,11 @@ export const BattleView: React.FC<BattleViewProps> = ({
               const trait = ENEMY_TRAITS[foe.traitKey];
               const hpPct = Math.max(0, Math.min(100, (foe.HP / Math.max(1, foe.HP_MAX)) * 100));
               return (
-                <div
+                <button
                   key={foe.id}
-                  role="button"
-                  tabIndex={0}
+                  type="button"
                   onClick={() => onSelectTarget(idx)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') onSelectTarget(idx);
-                  }}
-                  className={`p-2.5 rounded border cursor-pointer transition-colors ${
+                  className={`w-full text-left p-2.5 rounded border cursor-pointer transition-colors ${
                     isTarget
                       ? 'bg-amber-950/35 border-amber-400'
                       : 'bg-[#0e121a] border-[#2e3748] hover:border-slate-500'
@@ -405,7 +487,7 @@ export const BattleView: React.FC<BattleViewProps> = ({
                       状态：{foe.effects.map((ef) => describeStatusEffect(ef)).join(' · ')}
                     </div>
                   )}
-                </div>
+                </button>
               );
             })}
           </div>
@@ -424,14 +506,24 @@ export const BattleView: React.FC<BattleViewProps> = ({
 
           {/* Combat Log */}
           <div className="rpg-panel rounded-lg p-3.5">
-            <div className="text-xs font-bold text-slate-300 mb-2">战斗实况</div>
-            <div className="overflow-y-auto max-h-[220px] space-y-1 pr-1 text-xs leading-relaxed">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-bold text-slate-300">战斗实况</span>
+              {onOpenLogs && (
+                <button
+                  type="button"
+                  onClick={onOpenLogs}
+                  className="text-[11px] text-amber-300 hover:underline cursor-pointer"
+                >
+                  完整日志 [L]
+                </button>
+              )}
+            </div>
+            <div ref={logBoxRef} className="overflow-y-auto max-h-[220px] space-y-1 pr-1 text-xs leading-relaxed">
               {logs.slice(-30).map((entry) => (
                 <div key={entry.id} className={TONE_CLASS[entry.tone]}>
                   {entry.text}
                 </div>
               ))}
-              <div ref={logEndRef} />
             </div>
           </div>
         </div>

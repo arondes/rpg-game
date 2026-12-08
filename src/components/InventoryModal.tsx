@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Backpack, Check, Shield, Sparkles, Swords, X } from 'lucide-react';
 import { activeSets, setPieces } from '../game/combat';
-import { JOB_NAMES, SET_BONUSES, SPELL_BOOK, describeSpecial } from '../game/data';
+import { ELEMENT_NAMES, JOB_NAMES, SET_BONUSES, SPELL_BOOK, describeSpecial } from '../game/data';
 import { EquipPreview, canEquipItem } from '../game/equipPreview';
 import type { ArmorItem, EquipPreviewResult, PlayerState, PotionItem, ScrollItem, WeaponItem } from '../game/types';
 
@@ -41,9 +41,12 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
       <div className="rpg-panel rounded-lg w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#343c4d]">
-          <div className="flex items-center gap-2 font-bold text-amber-100">
+          <div className="flex items-center gap-3 font-bold text-amber-100">
             <Backpack className="w-5 h-5 text-amber-400" />
             <span>冒险者行囊与装备对比</span>
+            <span className="text-xs font-normal font-mono-num text-violet-300">
+              · 符文精华 {player.essence ?? 0} · 词条库 {(player.storedAffixes ?? []).length}
+            </span>
           </div>
           <button type="button" onClick={onClose} className="rpg-btn px-2.5 py-1 rounded text-xs">
             <X className="w-4 h-4" />
@@ -76,6 +79,11 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                   {player.weapon.name}
                   {(player.weapon.upgradeLevel ?? 0) > 0 && (
                     <span className="ml-1.5 font-mono-num text-amber-300">+{player.weapon.upgradeLevel}</span>
+                  )}
+                  {player.weapon.element && (
+                    <span className="ml-2 text-xs text-sky-300 font-semibold">
+                      {ELEMENT_NAMES[player.weapon.element]}属性
+                    </span>
                   )}
                 </div>
                 <div className="text-xs text-slate-300 mt-0.5 font-mono-num">
@@ -177,6 +185,9 @@ export const InventoryModal: React.FC<InventoryModalProps> = ({
                               {item.name}
                               {(item.upgradeLevel ?? 0) > 0 && (
                                 <span className="ml-1 font-mono-num text-amber-300">+{item.upgradeLevel}</span>
+                              )}
+                              {item.itemType === 'weapon' && item.element && (
+                                <span className="ml-1.5 text-sky-300">· {ELEMENT_NAMES[item.element]}</span>
                               )}
                             </span>
                             <span className={`font-mono-num ${STYLE_COLOR[tag.tone]}`}>{tag.text}</span>

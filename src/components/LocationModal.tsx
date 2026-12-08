@@ -91,7 +91,7 @@ export const LocationModal: React.FC<LocationModalProps> = ({
           {modal.kind === 'inn' && (
             <>
               <p className="text-slate-300 leading-relaxed">
-                炉火温暖明亮。老板擦着木杯笑道：“住一晚只要 {BALANCE.INN_COST} 金币，保证让你精力充沛，身上负面状态全清。”
+                炉火温暖明亮。老板擦着木杯笑道：“住一晚只要 {BALANCE.INN_COST} 金币，保证精力充沛、负面状态全清，还能平息 {BALANCE.INN_THREAT_REDUCTION} 点地区威胁。”
               </p>
               <div className="flex flex-wrap gap-2.5 pt-1">
                 <button
@@ -295,8 +295,12 @@ export const LocationModal: React.FC<LocationModalProps> = ({
               <div className="bg-[#0d1118] border border-rose-900/60 rounded p-3 space-y-1 text-xs">
                 <div>• 苏醒后恢复 50% HP 与 30% MP，地区威胁度已清零。</div>
                 {modal.lostGold > 0 && <div className="text-amber-300">• 遗失金币：{modal.lostGold} 金币。</div>}
-                {modal.droppedGear && <div className="text-rose-400">• 遗落装备：{modal.droppedGear}。</div>}
-                <div className="text-emerald-400">• 好心人塞给你 1 瓶小型生命药水，保留全部等级、法术与天赋。</div>
+                {modal.droppedGear ? (
+                  <div className="text-rose-400">• 困难惩罚遗落装备：{modal.droppedGear}。</div>
+                ) : (
+                  <div className="text-slate-400">• 简单/普通难度保留全部已穿戴与背包装备。</div>
+                )}
+                <div className="text-emerald-400">• 好心人塞给你 1 瓶小型生命药水，保留全部等级、法术、遗物与天赋。</div>
               </div>
               <button type="button" onClick={onClose} className="rpg-btn rpg-btn-primary px-5 py-2 rounded text-xs">
                 <span>重新整顿出发</span>
@@ -307,24 +311,25 @@ export const LocationModal: React.FC<LocationModalProps> = ({
           {modal.kind === 'help' && (
             <div className="space-y-3 text-xs leading-relaxed text-slate-300">
               <div>
-                <div className="font-bold text-amber-200 mb-1">1. 探索与胜利目标</div>
+                <div className="font-bold text-amber-200 mb-1">1. 探索与地形机制</div>
                 <div>
-                  地图共 10×10 格，分为外围荒野、中层幽暗林地、深处灰烬核心三个危险区。实际踏足至少 75 格（75%）并前往深处灰烬王座击败最终首领「灰烬主宰·卡洛斯」，即可征服灰烬边境。
+                  地图共 10×10 格，含荒野林地、腐化沼泽、冰封峡谷、古代遗迹与灰烬焦土 5 种地形。实际踏足至少 75 格（75%）并击败灰烬王座的首领「灰烬主宰·卡洛斯」即可获胜。无伤胜利不会增加威胁度，住旅馆或祈福神龛可降低威胁度。
                 </div>
               </div>
               <div>
-                <div className="font-bold text-amber-200 mb-1">2. 元素反应、破防与锻造机制</div>
+                <div className="font-bold text-amber-200 mb-1">2. 元素反应、连击共鸣与遗物工坊</div>
                 <div>
-                  • 冰(冻结) + 火 = <b>融化</b>（伤害 +50%） · 毒 + 火 = <b>引爆</b>（提前结算 200% 剩余毒伤）
+                  • 冰(冻结) + 火 = <b>融化</b>（伤害 +50%） · 中毒 + 火 = <b>引爆</b>（200% 结算剩余毒伤） · 灼烧 + 火 = <b>爆燃</b>（150% 结算剩余火伤）
                   <br />• 冰 + 雷 = <b>感电</b> / 雷 + 冰 = <b>冻结</b>（伤害 +30% 且眩晕 1 回合） · 圣光打亡灵 = <b>净化</b>（+50%）
-                  <br />• 攻击或成功格挡均会积攒敌人破防槽（4 点触发破绽，眩晕 1 回合并受 2 回合 +35% 增伤）。无伤击败敌人或触发连携反应可获得额外赏金金币；商店内还可锻造强化已装备武器与护甲！
+                  <br />• 连续进攻叠加连击（3 连击 +15% 伤，5 连击 +25% 伤且破防 +1；举盾格挡不中断，未格挡受击则清零）。
+                  <br />• 击败精英或探索奇遇可获得永久边境遗物；商店「分解与附魔」可提炼词条与附魔武器。
                 </div>
               </div>
               <div>
                 <div className="font-bold text-amber-200 mb-1">3. 快捷键一览</div>
                 <div>
-                  探索：WASD / 方向键移动 · F 使用探路火把 · R 重访当前格 · B 背包 · I 状态与天赋 · M 静音 · Esc 菜单
-                  <br />战斗：A 物理攻击 · G 举盾格挡 · S 法术书 · U 道具栏 · 1-9 快捷施法 · T 切换目标 · R 逃跑
+                  探索：WASD / 方向键移动 · F 火把 · R 重访 · B 背包 · I 状态 · K 图鉴 · L 完整日志 · M 静音 · Esc 菜单
+                  <br />战斗：A 攻击 · G 格挡 · S 法术书 · U 道具栏 · 1-9 快捷施法 · T 切换目标 · R 逃跑 · L 完整日志
                 </div>
               </div>
             </div>

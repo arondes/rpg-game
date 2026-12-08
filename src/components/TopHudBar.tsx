@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { HelpCircle, Music, Pause, Save, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, HelpCircle, Music, Pause, Save, Volume2, VolumeX } from 'lucide-react';
 import { ART_ASSETS } from '../assets/art';
-import { JOB_NAMES } from '../game/data';
-import { getVictoryThreshold, getVisitedCount, zoneName, zoneOf } from '../game/engine';
+import { BIOME_INFO, JOB_NAMES } from '../game/data';
+import { biomeOf, getVictoryThreshold, getVisitedCount, zoneName, zoneOf } from '../game/engine';
 import type { GameState } from '../game/types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TopHudBarProps {
   state: GameState;
@@ -11,6 +12,7 @@ interface TopHudBarProps {
   bgmEnabled: boolean;
   onToggleMute: () => void;
   onToggleBgm: () => void;
+  onOpenCodex: () => void;
   onOpenHelp: () => void;
   onOpenPause: () => void;
   onQuickSave: () => void;
@@ -22,6 +24,7 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
   bgmEnabled,
   onToggleMute,
   onToggleBgm,
+  onOpenCodex,
   onOpenHelp,
   onOpenPause,
   onQuickSave,
@@ -30,6 +33,7 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
   const visited = getVisitedCount(map);
   const threshold = getVictoryThreshold(map);
   const zone = zoneName(zoneOf(playerPos[0], playerPos[1]));
+  const biome = BIOME_INFO[biomeOf(map, playerPos[0], playerPos[1])];
 
   const hpPct = Math.max(0, Math.min(100, (player.HP / Math.max(1, player.HP_MAX)) * 100));
   const mpPct = Math.max(0, Math.min(100, (player.MP / Math.max(1, player.MP_MAX)) * 100));
@@ -72,6 +76,11 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
             <span className="text-xs font-mono-num text-yellow-400">
               金币 {player.gold}
             </span>
+            {(player.relics?.length ?? 0) > 0 && (
+              <span className="text-xs font-mono-num text-violet-300">
+                遗物 {player.relics!.length}
+              </span>
+            )}
             {player.talentPoints > 0 && (
               <span className="text-xs font-semibold text-emerald-400">
                 可分配天赋 +{player.talentPoints}
@@ -143,7 +152,8 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
             </span>
           </div>
           <div className="text-[11px] text-slate-400">
-            {zone} · 坐标 <span className="font-mono-num">({playerPos[0]},{playerPos[1]})</span> · 威胁{' '}
+            {zone} · <span style={{ color: biome.accentColor }}>{biome.name}</span> · 坐标{' '}
+            <span className="font-mono-num">({playerPos[0]},{playerPos[1]})</span> · 威胁{' '}
             <span className="font-mono-num text-rose-300">{threat}</span>
           </div>
         </div>
@@ -180,18 +190,28 @@ export const TopHudBar: React.FC<TopHudBarProps> = ({
           </button>
           <button
             type="button"
+            onClick={onOpenCodex}
+            title="边境图鉴 [K]"
+            className="rpg-btn px-2.5 py-1.5 rounded text-xs whitespace-nowrap shrink-0"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+            <span>图鉴</span>
+          </button>
+          <button
+            type="button"
             onClick={onOpenHelp}
             title="游戏指南 [H]"
-            className="rpg-btn px-2.5 py-1.5 rounded text-xs"
+            className="rpg-btn px-2.5 py-1.5 rounded text-xs whitespace-nowrap shrink-0"
           >
             <HelpCircle className="w-3.5 h-3.5 text-sky-400" />
             <span>图例</span>
           </button>
+          <PWAInstallButton compact />
           <button
             type="button"
             onClick={onOpenPause}
             title="菜单 / 结算 [Esc]"
-            className="rpg-btn px-2.5 py-1.5 rounded text-xs"
+            className="rpg-btn px-2.5 py-1.5 rounded text-xs whitespace-nowrap shrink-0"
           >
             <Pause className="w-3.5 h-3.5 text-slate-300" />
             <span>菜单</span>

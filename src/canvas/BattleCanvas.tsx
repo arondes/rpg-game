@@ -1,10 +1,11 @@
 import React, { useEffect, useRef } from 'react';
-import type { BattleAnimationCue, BattleContext, ElementType, EnemyState, JobId, ZoneId } from '../game/types';
+import type { BattleAnimationCue, BattleContext, BiomeId, ElementType, EnemyState, JobId, ZoneId } from '../game/types';
 import { getEnemySprite, getHeroSprite } from './pixelSprites';
 
 interface BattleCanvasProps {
   job: JobId;
   zone: ZoneId;
+  biome?: BiomeId;
   battle: BattleContext;
   cues: BattleAnimationCue[];
   onSelectTarget: (aliveIndex: number) => void;
@@ -79,13 +80,14 @@ function getEnemyPositions(totalEnemies: number): Array<{ x: number; y: number }
 export const BattleCanvas: React.FC<BattleCanvasProps> = ({
   job,
   zone,
+  biome,
   battle,
   cues,
   onSelectTarget,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const propsRef = useRef({ job, zone, battle });
-  propsRef.current = { job, zone, battle };
+  const propsRef = useRef({ job, zone, biome, battle });
+  propsRef.current = { job, zone, biome, battle };
 
   const processedCueIdsRef = useRef<Set<string>>(new Set());
   const animStateRef = useRef({
@@ -329,10 +331,11 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
     }
   }, [cues, battle.mainEnemy, battle.escorts]);
 
-  // Pre-rendered static biome backdrops per zone
-  const bgCacheRef = useRef<Partial<Record<ZoneId, HTMLCanvasElement>>>({});
-  const getBackdrop = (z: ZoneId): HTMLCanvasElement => {
-    const existing = bgCacheRef.current[z];
+  // Pre-rendered static biome backdrops
+  const bgCacheRef = useRef<Record<string, HTMLCanvasElement>>({});
+  const getBackdrop = (z: ZoneId, b?: BiomeId): HTMLCanvasElement => {
+    const key = b ?? z;
+    const existing = bgCacheRef.current[key];
     if (existing) return existing;
     const bg = document.createElement('canvas');
     bg.width = CANVAS_W;
@@ -340,31 +343,53 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
     const bctx = bg.getContext('2d');
     if (bctx) {
       bctx.imageSmoothingEnabled = false;
-      if (z === 'outer') {
-        // Dusk frontier plateau & broken watchtower
+      if (key === 'meadow' || key === 'outer') {
         bctx.fillStyle = '#181e2c';
         bctx.fillRect(0, 0, CANVAS_W, 225);
         bctx.fillStyle = '#242e3f';
         bctx.fillRect(0, 120, CANVAS_W, 105);
-        // Distant mountains
         bctx.fillStyle = '#1d2534';
         for (let x = 0; x < CANVAS_W; x += 60) {
           bctx.fillRect(x, 145 + ((x * 7) % 28), 64, 80);
         }
-        // Broken watchtower silhouette
         bctx.fillStyle = '#2c3545';
         bctx.fillRect(620, 75, 58, 150);
         bctx.fillRect(612, 65, 22, 16);
         bctx.fillRect(654, 68, 28, 13);
-        // Ground
         bctx.fillStyle = '#243429';
         bctx.fillRect(0, 225, CANVAS_W, 155);
         bctx.fillStyle = '#1d2b22';
         for (let i = 0; i < 40; i++) {
           bctx.fillRect((i * 47) % CANVAS_W, 232 + ((i * 23) % 140), 18, 4);
         }
-      } else if (z === 'mid') {
-        // Twilight dark forest & mossy stone ruins
+      } else if (key === 'swamp') {
+        bctx.fillStyle = '#0f1b17';
+        bctx.fillRect(0, 0, CANVAS_W, 225);
+        bctx.fillStyle = '#1a2f24';
+        for (let x = 30; x < CANVAS_W; x += 110) {
+          bctx.fillRect(x, 55, 20, 170);
+          bctx.fillRect(x - 16, 48, 52, 34);
+        }
+        bctx.fillStyle = '#192a1e';
+        bctx.fillRect(0, 225, CANVAS_W, 155);
+        bctx.fillStyle = '#365314';
+        for (let i = 0; i < 16; i++) {
+          bctx.fillRect((i * 67) % (CANVAS_W - 40), 250 + ((i * 31) % 100), 42, 10);
+        }
+      } else if (key === 'frost') {
+        bctx.fillStyle = '#0f1c2e';
+        bctx.fillRect(0, 0, CANVAS_W, 225);
+        bctx.fillStyle = '#1e3a5f';
+        for (let x = 0; x < CANVAS_W; x += 68) {
+          bctx.fillRect(x, 120 + ((x * 5) % 45), 72, 105);
+        }
+        bctx.fillStyle = '#1b3149';
+        bctx.fillRect(0, 225, CANVAS_W, 155);
+        bctx.fillStyle = '#38bdf8';
+        for (let i = 0; i < 24; i++) {
+          bctx.fillRect((i * 59) % CANVAS_W, 238 + ((i * 19) % 120), 20, 3);
+        }
+      } else if (key === 'ruins' || key === 'mid') {
         bctx.fillStyle = '#111623';
         bctx.fillRect(0, 0, CANVAS_W, 225);
         bctx.fillStyle = '#1b2236';
@@ -372,32 +397,27 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
           bctx.fillRect(x, 40, 24, 185);
           bctx.fillRect(x - 18, 55, 60, 46);
         }
-        // Stone arch ruin
         bctx.fillStyle = '#334155';
         bctx.fillRect(360, 110, 18, 115);
         bctx.fillRect(442, 110, 18, 115);
         bctx.fillRect(352, 98, 116, 20);
-        // Forest floor
-        bctx.fillStyle = '#1b2530';
+        bctx.fillStyle = '#1b2032';
         bctx.fillRect(0, 225, CANVAS_W, 155);
-        bctx.fillStyle = '#293545';
-        for (let i = 0; i < 36; i++) {
-          bctx.fillRect((i * 53) % CANVAS_W, 235 + ((i * 19) % 130), 22, 5);
+        bctx.fillStyle = '#4c1d95';
+        for (let i = 0; i < 22; i++) {
+          bctx.fillRect((i * 53) % CANVAS_W, 235 + ((i * 19) % 130), 22, 4);
         }
       } else {
-        // Core obsidian basalt & molten magma horizon
         bctx.fillStyle = '#190f15';
         bctx.fillRect(0, 0, CANVAS_W, 225);
         bctx.fillStyle = '#2d151d';
         for (let x = 0; x < CANVAS_W; x += 72) {
           bctx.fillRect(x, 125 + ((x * 11) % 35), 76, 100);
         }
-        // Glowing lava horizon
         bctx.fillStyle = '#9a3412';
         bctx.fillRect(0, 212, CANVAS_W, 14);
         bctx.fillStyle = '#ea580c';
         bctx.fillRect(0, 218, CANVAS_W, 7);
-        // Basalt floor
         bctx.fillStyle = '#22171b';
         bctx.fillRect(0, 225, CANVAS_W, 155);
         bctx.fillStyle = '#7c2d12';
@@ -406,7 +426,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
         }
       }
     }
-    bgCacheRef.current[z] = bg;
+    bgCacheRef.current[key] = bg;
     return bg;
   };
 
@@ -428,7 +448,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
       const ctx = canvas?.getContext('2d');
       if (canvas && ctx) {
         ctx.imageSmoothingEnabled = false;
-        const { job: curJob, zone: curZone, battle: curBattle } = propsRef.current;
+        const { job: curJob, zone: curZone, biome: curBiome, battle: curBattle } = propsRef.current;
         const allFoes = [curBattle.mainEnemy, ...curBattle.escorts];
         const aliveList = allFoes.filter((f) => f.HP > 0);
         const targetFoe = aliveList[Math.min(curBattle.targetIndex, Math.max(0, aliveList.length - 1))];
@@ -455,7 +475,7 @@ export const BattleCanvas: React.FC<BattleCanvasProps> = ({
         ctx.translate(shakeX, shakeY);
 
         // 1. Backdrop
-        ctx.drawImage(getBackdrop(curZone), 0, 0);
+        ctx.drawImage(getBackdrop(curZone, curBiome ?? curBattle.biome), 0, 0);
 
         const tSec = now * 0.001;
 

@@ -1,5 +1,6 @@
 import {
   BALANCE,
+  ELEMENT_NAMES,
   GAME_CONSTANTS,
   ITEM_TEMPLATES,
   JOB_NAMES,
@@ -19,7 +20,7 @@ import {
   getPhysicalDamageRange,
   getPlayerSpecial,
   getSpellRole,
-  getTotalAtk,
+  getTotalAtkWithContract,
 } from './combat';
 import type {
   ArmorItem,
@@ -52,6 +53,7 @@ function clonePlayerForPreview(player: PlayerState): PlayerState {
     hermitGifts: [...player.hermitGifts],
     spells: [...player.spells],
     spellReadyRound: { ...player.spellReadyRound },
+    relics: [...(player.relics ?? [])],
   };
 }
 
@@ -67,6 +69,8 @@ export const EquipPreview = {
     { key: 'lifesteal', label: '吸血', unit: 'pct' },
     { key: 'thorns', label: '荆棘反伤', unit: 'pct' },
     { key: 'mpRegen', label: '每回合回蓝', unit: 'int' },
+    { key: 'spellPower', label: '法术增幅', unit: 'pct' },
+    { key: 'mpDiscount', label: '法术减耗', unit: 'pct' },
   ] as const,
 
   snapshot(player: PlayerState): EquipSnapshot {
@@ -75,8 +79,17 @@ export const EquipPreview = {
     const sets = activeSets(player)
       .map((s) => s.name)
       .sort();
+    const elemSpellBonus =
+      (getPlayerSpecial(player, 'spell_fire') +
+        getPlayerSpecial(player, 'spell_ice') +
+        getPlayerSpecial(player, 'spell_lightning') +
+        getPlayerSpecial(player, 'spell_holy') +
+        getPlayerSpecial(player, 'spell_shadow') +
+        getPlayerSpecial(player, 'spell_poison') +
+        getPlayerSpecial(player, 'spell_physical')) *
+      0.5;
     return {
-      atk: getTotalAtk(player),
+      atk: getTotalAtkWithContract(player),
       defense,
       dmgMin,
       dmgMax,
@@ -86,6 +99,9 @@ export const EquipPreview = {
       lifesteal: getPlayerSpecial(player, 'lifesteal'),
       thorns: getPlayerSpecial(player, 'thorns'),
       mpRegen: Math.trunc(getPlayerSpecial(player, 'mp_regen')),
+      spellPower: getPlayerSpecial(player, 'spell_dmg') + elemSpellBonus,
+      mpDiscount: getPlayerSpecial(player, 'mp_discount'),
+      damageTaken: getPlayerSpecial(player, 'damage_taken'),
       sets,
       weapon: player.weapon.name,
       armor: player.armor.name,
@@ -109,6 +125,7 @@ export const EquipPreview = {
     score += snap.defense * 0.8;
     score += snap.dodge * 60 + snap.lifesteal * 40 + snap.thorns * 30;
     score += snap.mpRegen * 3;
+    score += snap.spellPower * 18 + snap.mpDiscount * 25 - snap.damageTaken * 40;
     return score;
   },
 
@@ -267,7 +284,8 @@ export function getShopItemInfo(tpl: Record<string, any>): string {
   }
   if (itype === 'weapon') {
     const sp = describeSpecial(tpl.special);
-    return `ATK+${tpl.ATK} · 伤害 ${tpl.damageRange[0]}-${tpl.damageRange[1]}${sp ? ' · ' + sp : ''}`;
+    const elem = tpl.element ? ` · ${ELEMENT_NAMES[tpl.element as keyof typeof ELEMENT_NAMES] ?? tpl.element}属性` : '';
+    return `ATK+${tpl.ATK} · 伤害 ${tpl.damageRange[0]}-${tpl.damageRange[1]}${elem}${sp ? ' · ' + sp : ''}`;
   }
   if (itype === 'armor') {
     const sp = describeSpecial(tpl.special);
@@ -377,10 +395,10 @@ export function summarizeSellAdvice(player: PlayerState): {
 export const LootGenerator = {
   ENEMY_LOOT_TABLES: {
     common: [
-      ['potion', 0.6],
-      ['weapon', 0.2],
-      ['armor', 0.25],
-      ['scroll', 0.15],
+      ['potion', 0.48],
+      ['weapon', 0.16],
+      ['armor', 0.18],
+      ['scroll', 0.12],
     ] as const,
     rare: [
       ['potion', 0.75],
@@ -403,15 +421,21 @@ export const LootGenerator = {
   },
 
   filterWeapons(level: number, elite: boolean) {
-    return ITEM_TEMPLATES.weapons.filter((w) =>
-      elite ? w.value > 60 && w.ATK <= 6 + Math.trunc(level * 2.5) : w.value <= 60 && w.ATK <= 4 + level * 2
-    );
+    if (elite) {
+      const minAtk = Math.min(9, 3 + Math.trunc(level / 2));
+      const maxAtk = 6 + Math.trunc(level * 2.5);
+      return ITEM_TEMPLATES.weapons.filter((w) => w.ATK >= minAtk && w.ATK <= maxAtk);
+    }
+    return ITEM_TEMPLATES.weapons.filter((w) => w.ATK <= 4 + level * 2);
   },
 
   filterArmors(level: number, elite: boolean) {
-    return ITEM_TEMPLATES.armors.filter((a) =>
-      elite ? a.value > 40 && a.DEF <= 4 + Math.trunc(level * 1.4) : a.value <= 40 && a.DEF <= 3 + level
-    );
+    if (elite) {
+      const minDef = Math.min(6, 2 + Math.trunc(level / 2));
+      const maxDef = 4 + Math.trunc(level * 1.4);
+      return ITEM_TEMPLATES.armors.filter((a) => a.DEF >= minDef && a.DEF <= maxDef);
+    }
+    return ITEM_TEMPLATES.armors.filter((a) => a.DEF <= 3 + level);
   },
 
   filterScrolls(level: number, elite: boolean, playerJob?: JobId) {
@@ -475,8 +499,12 @@ export const LootGenerator = {
         return allow && stat <= cap;
       });
       if (isValuable && playerLevel >= BALANCE.MAP_ELITE_ITEM_MIN_LEVEL) {
-        const valThreshold = itype === 'weapon' ? 60 : 40;
-        const elite = list.filter((t) => t.value > valThreshold);
+        const elite = list.filter((t) => {
+          const allow = !t.jobRestriction || t.jobRestriction.includes(playerJob);
+          const stat = 'ATK' in t ? t.ATK : t.DEF;
+          const minStat = itype === 'weapon' ? 6 : 4;
+          return allow && stat >= minStat && stat <= cap + 2;
+        });
         if (elite.length && Math.random() < BALANCE.MAP_ELITE_ITEM_RATE) {
           return createItemFromTemplate(elite[Math.floor(Math.random() * elite.length)] as unknown as Record<string, unknown>);
         }

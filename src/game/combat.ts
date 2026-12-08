@@ -11,6 +11,7 @@ import {
   ITEM_TEMPLATES,
   JOB_NAMES,
   RARE_ENEMIES,
+  RELIC_CATALOG,
   SET_BONUSES,
   SPELL_BOOK,
   SPELL_ROLE_TEXT,
@@ -21,6 +22,7 @@ import type {
   ArmorItem,
   BattleAnimationCue,
   BattleContext,
+  BiomeId,
   DifficultyId,
   ElementType,
   EliteRewardOption,
@@ -31,12 +33,17 @@ import type {
   LogMessage,
   PlayerState,
   PotionItem,
+  RelicId,
   ScrollItem,
   SpellId,
   StatusEffect,
   StatusKind,
   WeaponItem,
 } from './types';
+
+export function hasRelic(player: PlayerState, relicId: RelicId): boolean {
+  return Boolean(player.relics?.includes(relicId));
+}
 
 let seqCounter = 1;
 export function nextId(prefix = 'id'): string {
@@ -89,6 +96,7 @@ export function createItemFromTemplate(tpl: Record<string, any>): GameItem {
       jobRestriction: tpl.jobRestriction ?? tpl.job_restriction ?? null,
       special: tpl.special ? { ...tpl.special } : undefined,
       setId: tpl.setId ?? tpl.set ?? null,
+      element: tpl.element ?? null,
       upgradeLevel: tpl.upgradeLevel ?? 0,
     };
   }
@@ -205,6 +213,27 @@ export function consumeEffect(effects: StatusEffect[], kind: StatusKind): number
   return Math.trunc(removed);
 }
 
+export function hasDotOfElement(effects: StatusEffect[], element: ElementType): boolean {
+  return effects.some((e) => e.kind === 'dot' && (e.element ?? 'poison') === element);
+}
+
+export function consumeDotOfElement(effects: StatusEffect[], element: ElementType): number {
+  let removed = 0;
+  for (let i = effects.length - 1; i >= 0; i--) {
+    if (effects[i].kind === 'dot' && (effects[i].element ?? 'poison') === element) {
+      removed += effects[i].value;
+      effects.splice(i, 1);
+    }
+  }
+  return Math.trunc(removed);
+}
+
+export function remainingDotOfElement(effects: StatusEffect[], element: ElementType): number {
+  return effects
+    .filter((e) => e.kind === 'dot' && (e.element ?? 'poison') === element)
+    .reduce((sum, e) => sum + Math.max(1, e.value) * Math.max(0, e.duration), 0);
+}
+
 export function remainingDot(effects: StatusEffect[]): number {
   return effects
     .filter((e) => e.kind === 'dot')
@@ -300,6 +329,10 @@ export function activeSets(player: PlayerState): Array<{ id: string; name: strin
   return out;
 }
 
+export function hasActiveSet(player: PlayerState, setId: string): boolean {
+  return (setPieces(player)[setId] ?? 0) >= 2 && Boolean(SET_BONUSES[setId]);
+}
+
 export function getTalentSpecial(player: PlayerState, key: string): number {
   const battle = player.talents.battle ?? 0;
   const focus = player.talents.focus ?? 0;
@@ -383,7 +416,7 @@ export function getTotalAtkWithContract(player: PlayerState): number {
 }
 
 export function getPhysicalDamageRange(player: PlayerState): [number, number] {
-  const totalAtk = getTotalAtk(player);
+  const totalAtk = getTotalAtkWithContract(player);
   const baseMin = Math.max(1, totalAtk - 2);
   const baseMax = totalAtk + 2;
   if (player.weapon.isEmpty) return [baseMin, baseMax];
@@ -411,14 +444,18 @@ export function getMpCostRatio(player: PlayerState): number {
   return Math.max(0.5, 1.0 - getPlayerSpecial(player, 'mp_discount'));
 }
 
-export function getSpellMpCost(spellId: SpellId, player: PlayerState): number {
+export function getSpellMpCost(spellId: SpellId, player: PlayerState, biome?: BiomeId): number {
   const spell = SPELL_BOOK[spellId];
   const base = spell.mpCost;
   const minMp = spell.minMp ?? Math.max(1, Math.trunc(base * BALANCE.MAGE_MP_MIN_RATIO));
   let ratio = 1.0;
   if (player.job === 'mage') ratio *= BALANCE.MAGE_MP_DISCOUNT;
   ratio *= getMpCostRatio(player);
-  return Math.max(minMp, Math.round(base * ratio));
+  let cost = Math.max(minMp, Math.round(base * ratio));
+  if (biome === 'ruins') {
+    cost = Math.max(1, cost - 1);
+  }
+  return cost;
 }
 
 export function getSpellCooldownLeft(player: PlayerState, spellId: SpellId, roundNo: number): number {
@@ -480,6 +517,11 @@ export function getSpellDetailLines(spellId: SpellId, player: PlayerState): stri
       lines.push(`破绽 → ${tgt}: +${eff.value ?? 1} 槽`);
     }
   }
+  if (spec.hpCost) {
+    const raw = spec.hpCost < 1 ? Math.trunc(spec.hpCost * player.HP_MAX) : Math.trunc(spec.hpCost);
+    const pct = spec.hpCost < 1 ? ` (${Math.round(spec.hpCost * 100)}%最大HP)` : '';
+    lines.push(`生命代价 → ~${raw} HP${pct}`);
+  }
   return lines;
 }
 
@@ -510,8 +552,9 @@ export function getScrollLearnStatus(
 
 export function modifyPlayerDamageTaken(player: PlayerState, actual: number): number {
   let val = actual;
-  if (player.contract?.damageTaken) {
-    val = Math.trunc(val * (1 + player.contract.damageTaken));
+  const specDmgTaken = getPlayerSpecial(player, 'damage_taken');
+  if (player.contract?.damageTaken || specDmgTaken) {
+    val = Math.trunc(val * Math.max(0.25, 1 + (player.contract?.damageTaken ?? 0) + specDmgTaken));
   }
   const vuln = player.effects
     .filter((e) => e.kind === 'vulnerable')
@@ -564,6 +607,13 @@ export function calculateEnemyEffectiveAtk(enemy: EnemyState): number {
   return Math.max(1, atk);
 }
 
+export function getEnemyDynamicDamageRange(enemy: EnemyState): [number, number] {
+  const statusAtk = Math.max(1, Math.trunc(enemy.ATK * statusMultiplier(enemy.effects, 'ATK')));
+  const lowOff = Math.max(0, enemy.ATK - enemy.damageRange[0]);
+  const highOff = Math.max(0, enemy.damageRange[1] - enemy.ATK);
+  return [Math.max(1, statusAtk - lowOff), statusAtk + highOff];
+}
+
 export function calculateEnemyStats(enemy: EnemyState): [number, number] {
   const atk = Math.max(1, Math.trunc(enemy.ATK * statusMultiplier(enemy.effects, 'ATK')));
   const def = Math.max(0, Math.trunc(enemy.DEF * statusMultiplier(enemy.effects, 'DEF')));
@@ -614,7 +664,8 @@ export function hasElementReaction(
 ): boolean {
   if (element === 'fire') {
     if (hasKind(target.effects, 'chill')) return true;
-    return !forPlayer && hasKind(target.effects, 'dot');
+    if (forPlayer) return false;
+    return hasDotOfElement(target.effects, 'poison') || hasDotOfElement(target.effects, 'fire');
   }
   if (element === 'lightning') {
     return !forPlayer && hasKind(target.effects, 'chill');
@@ -628,10 +679,25 @@ export function hasElementReaction(
   return false;
 }
 
+export function getBiomeElementMultiplier(biome: BiomeId | undefined, element: ElementType): number {
+  if (!biome) return 1.0;
+  if (biome === 'swamp' && element === 'poison') return 1.2;
+  if (biome === 'frost') {
+    if (element === 'ice') return 1.2;
+    if (element === 'fire') return 0.9;
+  }
+  if (biome === 'ashland') {
+    if (element === 'fire') return 1.2;
+    if (element === 'ice') return 0.85;
+  }
+  return 1.0;
+}
+
 export function resolveElementReaction(
   target: EnemyState,
   element: ElementType,
-  baseDamage: number
+  baseDamage: number,
+  biome?: BiomeId
 ): { damage: number; note: string; reactionName: string | null } {
   const notes: string[] = [];
   let damage = baseDamage;
@@ -639,7 +705,7 @@ export function resolveElementReaction(
 
   const resist = getEnemyElementResist(target, element);
   if (resist !== 1.0) {
-    damage = Math.trunc(damage * resist);
+    damage = Math.max(1, Math.trunc(damage * resist));
     const label = ELEMENT_NAMES[element] ?? element;
     if (resist < 1) {
       notes.push(`抗性：${label}伤害 -${Math.round((1 - resist) * 100)}%`);
@@ -648,17 +714,31 @@ export function resolveElementReaction(
     }
   }
 
+  const biomeMult = getBiomeElementMultiplier(biome, element);
+  if (biomeMult !== 1.0) {
+    damage = Math.max(1, Math.trunc(damage * biomeMult));
+    const label = ELEMENT_NAMES[element] ?? element;
+    const pct = Math.round((biomeMult - 1) * 100);
+    notes.push(`地形：${label}伤害 ${pct >= 0 ? '+' : ''}${pct}%`);
+  }
+
   if (element === 'fire' && hasKind(target.effects, 'chill')) {
     damage = Math.trunc(damage * (1 + BALANCE.MELT_BONUS));
     consumeEffect(target.effects, 'chill');
     reactionName = '融化';
     notes.push(`融化！火遇上冻结，伤害 +${Math.round(BALANCE.MELT_BONUS * 100)}%`);
-  } else if (element === 'fire' && hasKind(target.effects, 'dot')) {
-    const extra = Math.trunc(remainingDot(target.effects) * BALANCE.IGNITE_MULTIPLIER);
-    consumeEffect(target.effects, 'dot');
+  } else if (element === 'fire' && hasDotOfElement(target.effects, 'poison')) {
+    const extra = Math.trunc(remainingDotOfElement(target.effects, 'poison') * BALANCE.IGNITE_MULTIPLIER);
+    consumeDotOfElement(target.effects, 'poison');
     damage += extra;
     reactionName = '引爆';
     notes.push(`引爆！毒素被点燃，额外 ${extra} 点伤害`);
+  } else if (element === 'fire' && hasDotOfElement(target.effects, 'fire')) {
+    const extra = Math.trunc(remainingDotOfElement(target.effects, 'fire') * BALANCE.BURN_DETONATE_MULTIPLIER);
+    consumeDotOfElement(target.effects, 'fire');
+    damage += extra;
+    reactionName = '爆燃';
+    notes.push(`爆燃！灼烧余烬轰爆，额外 ${extra} 点伤害`);
   } else if (element === 'lightning' && hasKind(target.effects, 'chill')) {
     damage = Math.trunc(damage * (1 + BALANCE.SUPERCONDUCT_BONUS));
     consumeEffect(target.effects, 'chill');
@@ -683,6 +763,11 @@ export function resolveElementReaction(
       addEffect(target.effects, createStatusEffect({ name: '感电', kind: 'shock', duration: 2, element: 'lightning' }));
       notes.push('目标感电（冰攻可触发冻结）');
     }
+  }
+
+  if (reactionName && biome === 'ruins') {
+    damage = Math.max(1, Math.trunc(damage * 1.15));
+    notes.push('遗迹共鸣：反应伤害 +15%');
   }
 
   return { damage, note: notes.join('；'), reactionName };
@@ -833,7 +918,7 @@ export function planEnemyIntent(enemy: EnemyState, roundNo: number, logs?: LogMe
 
   enemy.healGuardHp = null;
   const trait = ENEMY_TRAITS[enemy.traitKey] ?? {};
-  const [lo, hi] = enemy.damageRange;
+  const [lo, hi] = getEnemyDynamicDamageRange(enemy);
   let intent: EnemyIntent;
 
   if (enemy.charged) {
@@ -942,6 +1027,29 @@ export interface CombatTurnOutput {
   cues: BattleAnimationCue[];
 }
 
+function applyBloodChaliceOnKill(
+  player: PlayerState,
+  battle: BattleContext,
+  logs: LogMessage[],
+  cues: BattleAnimationCue[]
+): void {
+  if (!hasRelic(player, 'blood_chalice') || player.HP <= 0) return;
+  const healed = healCombatant(player, Math.max(1, Math.trunc(player.HP_MAX * 0.12)));
+  if (healed > 0) {
+    battle.healingDone = (battle.healingDone ?? 0) + healed;
+    logs.push({ id: nextId('log'), text: `  ✦ 猩红圣杯：击杀目标恢复 ${healed} HP！`, tone: 'good' });
+    cues.push({
+      id: nextId('cue'),
+      actor: 'player',
+      actorIndex: 0,
+      target: 'player',
+      targetIndex: 0,
+      kind: 'heal',
+      value: healed,
+    });
+  }
+}
+
 export function executePlayerAttack(player: PlayerState, battle: BattleContext): CombatTurnOutput {
   const logs: LogMessage[] = [];
   const cues: BattleAnimationCue[] = [];
@@ -950,6 +1058,7 @@ export function executePlayerAttack(player: PlayerState, battle: BattleContext):
   const idx = Math.min(battle.targetIndex, foes.length - 1);
   const enemy = foes[idx];
   const allIdx = battleTargetIndexToAllIndex(battle, enemy);
+  const hpBeforeEnemy = enemy.HP;
 
   const trait = ENEMY_TRAITS[enemy.traitKey] ?? {};
   const dodge = trait.dodge ?? 0;
@@ -972,11 +1081,128 @@ export function executePlayerAttack(player: PlayerState, battle: BattleContext):
   if ((player.talents.tactics ?? 0) > 0 && isEnemyAfflicted(enemy)) {
     dmg = Math.trunc(dmg * (1 + (player.talents.tactics ?? 0) * 0.04));
   }
+  if (hasRelic(player, 'breaker_badge') && (enemy.vulnerableTurns > 0 || isStunned(enemy.effects))) {
+    dmg = Math.trunc(dmg * 1.25);
+  }
+
+  battle.comboCount = (battle.comboCount ?? 0) + 1;
+  battle.maxCombo = Math.max(battle.maxCombo ?? 0, battle.comboCount);
+  const combo = battle.comboCount;
+  if (combo >= 5) {
+    dmg = Math.trunc(dmg * 1.25);
+  } else if (combo >= 3) {
+    dmg = Math.trunc(dmg * 1.15);
+  }
+
+  if (hasActiveSet(player, 'bloodrune') && player.HP < player.HP_MAX * 0.5) {
+    dmg = Math.trunc(dmg * 1.2);
+    logs.push({ id: nextId('log'), text: '  ✦ 血纹狂怒：半血以下全伤 +20%！', tone: 'warn' });
+  }
+  if (hasActiveSet(player, 'sunlight') && enemy.isUndead) {
+    dmg = Math.trunc(dmg * 1.2);
+  }
+
+  const triggeredAshHeart = Boolean(battle.ashHeartPrimed);
+  if (triggeredAshHeart) {
+    battle.ashHeartPrimed = false;
+  }
+
   const critRate = getCritRate(player, enemy);
-  const isCrit = critRate > 0 && Math.random() < critRate;
+  const isCrit = triggeredAshHeart || (critRate > 0 && Math.random() < critRate);
   if (isCrit) dmg = Math.trunc(dmg * getCritMultiplier(player));
 
+  const weaponElem: ElementType | null =
+    !player.weapon.isEmpty && player.weapon.element && player.weapon.element !== 'physical'
+      ? player.weapon.element
+      : null;
+  const attackElem: ElementType = weaponElem ?? 'physical';
+
+  const rx = resolveElementReaction(enemy, attackElem, dmg, battle.biome);
+  dmg = rx.damage;
+
+  if (weaponElem && !rx.reactionName) {
+    if (weaponElem === 'fire' && !hasDotOfElement(enemy.effects, 'fire')) {
+      addEffect(
+        enemy.effects,
+        createStatusEffect({
+          name: '灼烧',
+          kind: 'dot',
+          value: Math.max(3, Math.trunc(getTotalAtkWithContract(player) * 0.2)),
+          duration: 2,
+          element: 'fire',
+        })
+      );
+      logs.push({ id: nextId('log'), text: `  ✦ 武器附火：${enemy.name} 陷入灼烧！`, tone: 'warn' });
+    } else if (weaponElem === 'poison' && !hasDotOfElement(enemy.effects, 'poison')) {
+      addEffect(
+        enemy.effects,
+        createStatusEffect({
+          name: '中毒',
+          kind: 'dot',
+          value: Math.max(3, Math.trunc(getTotalAtkWithContract(player) * 0.2)),
+          duration: 2,
+          element: 'poison',
+        })
+      );
+      logs.push({ id: nextId('log'), text: `  ✦ 武器淬毒：${enemy.name} 中毒！`, tone: 'warn' });
+    } else if (weaponElem === 'shadow' && !enemy.effects.some((e) => e.kind === 'debuff' && e.stat === 'DEF')) {
+      addEffect(
+        enemy.effects,
+        createStatusEffect({
+          name: '暗蚀',
+          kind: 'debuff',
+          stat: 'DEF',
+          valuePct: 0.15,
+          duration: 2,
+          element: 'shadow',
+        })
+      );
+      logs.push({ id: nextId('log'), text: `  ✦ 暗蚀侵袭：${enemy.name} 防御降低 15%！`, tone: 'warn' });
+    }
+  }
+  if (rx.note) {
+    logs.push({ id: nextId('log'), text: `  ✦ [${ELEMENT_NAMES[attackElem]}] ${rx.note}`, tone: 'warn' });
+  }
+  if (rx.reactionName) {
+    battle.reactionsTriggered = (battle.reactionsTriggered ?? 0) + 1;
+    cues.push({
+      id: nextId('cue'),
+      actor: 'player',
+      actorIndex: 0,
+      target: 'enemy',
+      targetIndex: allIdx,
+      kind: 'reaction',
+      element: attackElem,
+      label: `${rx.reactionName}！`,
+    });
+    if (player.job === 'mage' && (player.talents.focus ?? 0) >= 3) {
+      const restored = restorePlayerMp(player, 4);
+      if (restored > 0) {
+        logs.push({ id: nextId('log'), text: `  ✦ 专精奥义：元素共鸣回复 ${restored} MP！`, tone: 'mp' });
+      }
+    }
+    if ((player.talents.alchemy ?? 0) >= 6) {
+      dmg = Math.trunc(dmg * 1.15);
+      const broke = addEnemyStagger(enemy, 1);
+      logs.push({
+        id: nextId('log'),
+        text: `  ✦ 炼金爆发：反应伤害 +15% 且${broke ? '击出破绽！' : '破防 +1！'}`,
+        tone: 'warn',
+      });
+    }
+    if (hasRelic(player, 'frost_prism')) {
+      const restored = restorePlayerMp(player, 3);
+      const broke = addEnemyStagger(enemy, 1);
+      logs.push({
+        id: nextId('log'),
+        text: `  ✦ 寒霜棱镜：反应回复 ${restored} MP 且${broke ? '击出破绽！' : '破防 +1！'}`,
+        tone: 'mp',
+      });
+    }
+  }
+
   const done = takeEnemyDamage(enemy, dmg);
+  battle.damageDealt = (battle.damageDealt ?? 0) + done;
   cues.push({
     id: nextId('cue'),
     actor: 'player',
@@ -984,18 +1210,82 @@ export function executePlayerAttack(player: PlayerState, battle: BattleContext):
     target: 'enemy',
     targetIndex: allIdx,
     kind: 'slash',
-    element: 'physical',
+    element: attackElem,
     value: done,
     isCrit,
   });
 
+  const elemLabel = weaponElem ? `${ELEMENT_NAMES[weaponElem]}系` : '';
   if (isCrit) {
-    logs.push({ id: nextId('log'), text: `⚡ 暴击！对 ${enemy.name} 造成 ${done} 点伤害！`, tone: 'gold' });
+    logs.push({ id: nextId('log'), text: `⚡ 暴击！${elemLabel}攻击对 ${enemy.name} 造成 ${done} 点伤害！`, tone: 'gold' });
   } else {
-    logs.push({ id: nextId('log'), text: `对 ${enemy.name} 造成 ${done} 点伤害。`, tone: 'normal' });
+    logs.push({ id: nextId('log'), text: `${elemLabel}攻击对 ${enemy.name} 造成 ${done} 点伤害。`, tone: 'normal' });
+  }
+
+  if (triggeredAshHeart && enemy.HP > 0) {
+    const ashRaw = Math.max(3, Math.trunc(getTotalAtkWithContract(player) * 0.25));
+    const ashDone = takeEnemyDamage(enemy, ashRaw, true);
+    battle.damageDealt = (battle.damageDealt ?? 0) + ashDone;
+    logs.push({ id: nextId('log'), text: `  ✦ 灰烬之心：首击必定暴击，追加 ${ashDone} 点烈焰伤害！`, tone: 'warn' });
+  } else if (triggeredAshHeart) {
+    logs.push({ id: nextId('log'), text: '  ✦ 灰烬之心：首击必定暴击！', tone: 'warn' });
+  }
+
+  if (combo >= 3) {
+    logs.push({
+      id: nextId('log'),
+      text: `  ✦ ${combo}连击共鸣！伤害 +${combo >= 5 ? 25 : 15}%${combo >= 5 ? '，破防额外 +1' : ''}`,
+      tone: 'gold',
+    });
+  }
+
+  if (hasActiveSet(player, 'dragonheart') && done > 0 && enemy.HP > 0) {
+    const dragonRaw = Math.max(2, Math.trunc(done * 0.15));
+    const dragonDone = takeEnemyDamage(enemy, dragonRaw, true);
+    battle.damageDealt = (battle.damageDealt ?? 0) + dragonDone;
+    logs.push({ id: nextId('log'), text: `  ✦ 龙魂余烬：追加 ${dragonDone} 点火伤！`, tone: 'warn' });
+    cues.push({
+      id: nextId('cue'),
+      actor: 'player',
+      actorIndex: 0,
+      target: 'enemy',
+      targetIndex: allIdx,
+      kind: 'spell',
+      element: 'fire',
+      value: dragonDone,
+      label: '龙焰',
+    });
+  }
+
+  if (isCrit && hasActiveSet(player, 'frostiron') && enemy.HP > 0 && Math.random() < 0.5) {
+    addEffect(enemy.effects, createStatusEffect({ name: '冻结', kind: 'chill', duration: 2, element: 'ice' }));
+    logs.push({ id: nextId('log'), text: `  ✦ 霜铁暴击：${enemy.name} 被冰霜冻结！`, tone: 'mp' });
+  }
+
+  if (isCrit && hasActiveSet(player, 'stormcaller') && enemy.HP > 0) {
+    const boltBase = Math.max(2, Math.trunc(getTotalAtkWithContract(player) * 0.3));
+    const boltRx = resolveElementReaction(enemy, 'lightning', boltBase, battle.biome);
+    if (boltRx.reactionName) {
+      battle.reactionsTriggered = (battle.reactionsTriggered ?? 0) + 1;
+    }
+    const boltDone = takeEnemyDamage(enemy, boltRx.damage, true);
+    battle.damageDealt = (battle.damageDealt ?? 0) + boltDone;
+    logs.push({ id: nextId('log'), text: `  ✦ 唤雷暴击：引动落雷追加 ${boltDone} 点雷伤！`, tone: 'gold' });
+    cues.push({
+      id: nextId('cue'),
+      actor: 'player',
+      actorIndex: 0,
+      target: 'enemy',
+      targetIndex: allIdx,
+      kind: 'spell',
+      element: 'lightning',
+      value: boltDone,
+      label: '落雷',
+    });
   }
 
   let staggerGain = isCrit ? 2 : 1;
+  if (combo >= 5) staggerGain += 1;
   if ((player.talents.tactics ?? 0) >= 3 && Math.random() < 0.35) {
     staggerGain += 1;
   }
@@ -1021,6 +1311,7 @@ export function executePlayerAttack(player: PlayerState, battle: BattleContext):
   if (lifesteal > 0 && done > 0) {
     const healed = healCombatant(player, Math.max(1, Math.trunc(done * lifesteal)));
     if (healed > 0) {
+      battle.healingDone = (battle.healingDone ?? 0) + healed;
       logs.push({ id: nextId('log'), text: `  吸血回复 ${healed} HP。`, tone: 'good' });
       cues.push({
         id: nextId('cue'),
@@ -1039,6 +1330,7 @@ export function executePlayerAttack(player: PlayerState, battle: BattleContext):
     const spikeTaken = takePlayerDamage(player, rawSpike);
     if (spikeTaken > 0) {
       battle.playerTookDamage = true;
+      battle.damageTaken = (battle.damageTaken ?? 0) + spikeTaken;
       logs.push({
         id: nextId('log'),
         text: `  ✦ ${enemy.name} 尖刺反甲反弹，你受到 ${spikeTaken} 点伤害！`,
@@ -1057,7 +1349,8 @@ export function executePlayerAttack(player: PlayerState, battle: BattleContext):
     }
   }
 
-  if (enemy.HP <= 0) {
+  if (hpBeforeEnemy > 0 && enemy.HP <= 0) {
+    applyBloodChaliceOnKill(player, battle, logs, cues);
     cues.push({
       id: nextId('cue'),
       actor: 'player',
@@ -1113,7 +1406,7 @@ export function executePlayerSpell(
     }
   }
 
-  const mpCost = getSpellMpCost(spellId, player);
+  const mpCost = getSpellMpCost(spellId, player, battle.biome);
   if (mpCost > player.MP) {
     logs.push({ id: nextId('log'), text: 'MP 不足！', tone: 'warn' });
     return { consumedTurn: false, logs, cues };
@@ -1132,11 +1425,31 @@ export function executePlayerSpell(
   markSpellCast(player, spellId, battle.roundNo);
   logs.push({ id: nextId('log'), text: `你施放了 ${spell.name}！`, tone: 'title' });
 
+  if (hasActiveSet(player, 'mithril')) {
+    const refunded = restorePlayerMp(player, 2);
+    if (refunded > 0) {
+      logs.push({ id: nextId('log'), text: `  ✦ 秘银共鸣：施法回复 ${refunded} MP！`, tone: 'mp' });
+    }
+  }
+
   const foes = aliveFoes(battle);
   if (!foes.length) return { consumedTurn: true, logs, cues };
   const idx = Math.min(battle.targetIndex, foes.length - 1);
   const mainTarget = foes[idx];
   const extraTargets = foes.filter((t) => t !== mainTarget);
+
+  const hasDamageSpell = spell.effects.some((e) => e.type === 'DAMAGE');
+  if (hasDamageSpell) {
+    battle.comboCount = (battle.comboCount ?? 0) + 1;
+    battle.maxCombo = Math.max(battle.maxCombo ?? 0, battle.comboCount);
+    if (battle.comboCount >= 3) {
+      logs.push({
+        id: nextId('log'),
+        text: `  ✦ ${battle.comboCount}连击共鸣！法术伤害 +${battle.comboCount >= 5 ? 25 : 15}%`,
+        tone: 'gold',
+      });
+    }
+  }
 
   let damageDealt = 0;
 
@@ -1163,6 +1476,7 @@ export function executePlayerSpell(
           if (healAmt > 0) {
             const actual = healCombatant(player, healAmt);
             if (actual > 0) {
+              battle.healingDone = (battle.healingDone ?? 0) + actual;
               logs.push({ id: nextId('log'), text: `${player.name} 恢复了 ${actual} 点生命！`, tone: 'good' });
               cues.push({
                 id: nextId('cue'),
@@ -1219,6 +1533,7 @@ export function executePlayerSpell(
 
       // Enemy target
       const enemyObj = target;
+      const hpBeforeEnemy = enemyObj.HP;
       const allIdx = battleTargetIndexToAllIndex(battle, enemyObj);
       if (eff.type === 'DAMAGE') {
         const element: ElementType = eff.element ?? 'physical';
@@ -1234,7 +1549,27 @@ export function executePlayerSpell(
         if ((player.talents.tactics ?? 0) > 0 && isEnemyAfflicted(enemyObj)) {
           base = Math.trunc(base * (1 + (player.talents.tactics ?? 0) * 0.04));
         }
-        const rx = resolveElementReaction(enemyObj, element, base);
+        if (hasRelic(player, 'breaker_badge') && (enemyObj.vulnerableTurns > 0 || isStunned(enemyObj.effects))) {
+          base = Math.trunc(base * 1.25);
+        }
+        const spellCombo = battle.comboCount ?? 0;
+        if (spellCombo >= 5) {
+          base = Math.trunc(base * 1.25);
+        } else if (spellCombo >= 3) {
+          base = Math.trunc(base * 1.15);
+        }
+        if (hasActiveSet(player, 'bloodrune') && player.HP < player.HP_MAX * 0.5) {
+          base = Math.trunc(base * 1.2);
+        }
+        if (hasActiveSet(player, 'sunlight') && enemyObj.isUndead) {
+          base = Math.trunc(base * 1.2);
+        }
+        const triggeredAshHeart = Boolean(battle.ashHeartPrimed);
+        if (triggeredAshHeart) {
+          battle.ashHeartPrimed = false;
+          base = Math.trunc(base * getCritMultiplier(player));
+        }
+        const rx = resolveElementReaction(enemyObj, element, base, battle.biome);
         base = rx.damage;
         if (rx.note) {
           logs.push({ id: nextId('log'), text: `  ✦ ${rx.note}`, tone: 'warn' });
@@ -1266,8 +1601,18 @@ export function executePlayerSpell(
               tone: 'warn',
             });
           }
+          if (hasRelic(player, 'frost_prism')) {
+            const restored = restorePlayerMp(player, 3);
+            const broke = addEnemyStagger(enemyObj, 1);
+            logs.push({
+              id: nextId('log'),
+              text: `  ✦ 寒霜棱镜：反应回复 ${restored} MP 且${broke ? '击出破绽！' : '破防 +1！'}`,
+              tone: 'mp',
+            });
+          }
         }
         const actual = takeEnemyDamage(enemyObj, base);
+        battle.damageDealt = (battle.damageDealt ?? 0) + actual;
         if (enemyObj === mainTarget) damageDealt += actual;
         logs.push({
           id: nextId('log'),
@@ -1283,8 +1628,18 @@ export function executePlayerSpell(
           kind: 'spell',
           element,
           value: actual,
+          isCrit: triggeredAshHeart,
         });
-        if (enemyObj.HP <= 0) {
+        if (triggeredAshHeart && enemyObj.HP > 0) {
+          const ashRaw = Math.max(3, Math.trunc(getTotalAtkWithContract(player) * 0.25));
+          const ashDone = takeEnemyDamage(enemyObj, ashRaw, true);
+          battle.damageDealt = (battle.damageDealt ?? 0) + ashDone;
+          logs.push({ id: nextId('log'), text: `  ✦ 灰烬之心：首击必定暴击，追加 ${ashDone} 点烈焰伤害！`, tone: 'warn' });
+        } else if (triggeredAshHeart) {
+          logs.push({ id: nextId('log'), text: '  ✦ 灰烬之心：首击必定暴击！', tone: 'warn' });
+        }
+        if (hpBeforeEnemy > 0 && enemyObj.HP <= 0) {
+          applyBloodChaliceOnKill(player, battle, logs, cues);
           cues.push({
             id: nextId('cue'),
             actor: 'player',
@@ -1517,7 +1872,7 @@ export function executeEnemyIntent(
     return;
   }
 
-  const [lo, hi] = enemy.damageRange;
+  const [lo, hi] = getEnemyDynamicDamageRange(enemy);
   const raw = Math.max(1, Math.trunc(randInt(lo, hi) * mult));
   const taken = takePlayerDamage(player, raw);
   logs.push({ id: nextId('log'), text: `${enemy.name} 对你造成 ${taken} 点伤害。`, tone: taken > 0 ? 'bad' : 'dim' });
@@ -1649,6 +2004,7 @@ export function resolveEndRound(
   const pRes = processEffects(player);
   if (pRes.dotDamage > 0) {
     battle.playerTookDamage = true;
+    battle.damageTaken = (battle.damageTaken ?? 0) + pRes.dotDamage;
     logs.push({ id: nextId('log'), text: `[持续伤害] 你受到 ${pRes.dotDamage} 点伤害！`, tone: 'bad' });
     cues.push({
       id: nextId('cue'),
@@ -1680,6 +2036,7 @@ export function resolveEndRound(
     const allIdx = battleTargetIndexToAllIndex(battle, foe);
     const eRes = processEffects(foe);
     if (eRes.dotDamage > 0) {
+      battle.damageDealt = (battle.damageDealt ?? 0) + eRes.dotDamage;
       logs.push({ id: nextId('log'), text: `[持续伤害] ${foe.name} 受到 ${eRes.dotDamage} 点伤害！`, tone: 'good' });
       cues.push({
         id: nextId('cue'),
@@ -1691,6 +2048,7 @@ export function resolveEndRound(
         value: eRes.dotDamage,
       });
       if (foe.HP <= 0) {
+        applyBloodChaliceOnKill(player, battle, logs, cues);
         cues.push({
           id: nextId('cue'),
           actor: 'player',
@@ -1710,14 +2068,23 @@ export function resolveEndRound(
   for (const foe of aliveFoes(battle)) {
     if (player.HP <= 0) break;
     const allIdx = battleTargetIndexToAllIndex(battle, foe);
+    const hpBeforeHit = player.HP;
+    const foeHpBeforeCounter = foe.HP;
     if (isStunned(foe.effects)) {
       consumeStun(foe.effects);
       logs.push({ id: nextId('log'), text: `${foe.name} 被定身，无法行动！`, tone: 'good' });
     } else {
       executeEnemyIntent(foe, allIdx, player, logs, cues);
     }
-    if (player.HP < hpBeforeRound) {
+    if (player.HP < hpBeforeHit) {
       battle.playerTookDamage = true;
+      battle.damageTaken = (battle.damageTaken ?? 0) + (hpBeforeHit - player.HP);
+    }
+    if (foe.HP < foeHpBeforeCounter) {
+      battle.damageDealt = (battle.damageDealt ?? 0) + (foeHpBeforeCounter - foe.HP);
+    }
+    if (foeHpBeforeCounter > 0 && foe.HP <= 0) {
+      applyBloodChaliceOnKill(player, battle, logs, cues);
     }
 
     const trait = ENEMY_TRAITS[foe.traitKey] ?? {};
@@ -1738,9 +2105,76 @@ export function resolveEndRound(
     }
   }
 
-  // 4. Tick vulnerableTurns
+  // 4. Tick vulnerableTurns + combo break + sunlight regen + periodic biome hazards
   for (const foe of aliveFoes(battle)) {
     if (foe.vulnerableTurns > 0) foe.vulnerableTurns -= 1;
+  }
+
+  if (player.HP < hpBeforeRound && !hasKind(player.effects, 'block') && (battle.comboCount ?? 0) > 0) {
+    battle.comboCount = 0;
+    logs.push({ id: nextId('log'), text: '  ✦ 受到未格挡重击，连击中断！', tone: 'warn' });
+  }
+
+  if (player.HP > 0 && hasActiveSet(player, 'sunlight') && player.HP < player.HP_MAX) {
+    const healed = healCombatant(player, Math.max(1, Math.trunc(player.HP_MAX * 0.04)));
+    if (healed > 0) {
+      battle.healingDone = (battle.healingDone ?? 0) + healed;
+      logs.push({ id: nextId('log'), text: `  ✦ 圣阳庇佑：回合恢复 ${healed} 点生命！`, tone: 'good' });
+      cues.push({
+        id: nextId('cue'),
+        actor: 'player',
+        actorIndex: 0,
+        target: 'player',
+        targetIndex: 0,
+        kind: 'heal',
+        value: healed,
+      });
+    }
+  }
+
+  if (player.HP > 0 && battle.roundNo % 2 === 0) {
+    const foesNow = aliveFoes(battle);
+    if (battle.biome === 'swamp' && foesNow.length > 0) {
+      let inflicted = 0;
+      for (const foe of foesNow) {
+        if (foe.element !== 'poison' && !hasDotOfElement(foe.effects, 'poison')) {
+          addEffect(
+            foe.effects,
+            createStatusEffect({
+              name: '中毒',
+              kind: 'dot',
+              value: Math.max(3, 2 + Math.trunc(player.level / 2)),
+              duration: 2,
+              element: 'poison',
+            })
+          );
+          inflicted += 1;
+        }
+      }
+      if (inflicted > 0) {
+        logs.push({ id: nextId('log'), text: '✦ 腐化沼泽：毒雾弥漫，敌方陷入中毒！', tone: 'warn' });
+      }
+    } else if (battle.biome === 'ashland' && foesNow.length > 0) {
+      let inflicted = 0;
+      for (const foe of foesNow) {
+        if (foe.element !== 'fire' && !hasDotOfElement(foe.effects, 'fire')) {
+          addEffect(
+            foe.effects,
+            createStatusEffect({
+              name: '灼烧',
+              kind: 'dot',
+              value: Math.max(3, 2 + Math.trunc(player.level / 2)),
+              duration: 2,
+              element: 'fire',
+            })
+          );
+          inflicted += 1;
+        }
+      }
+      if (inflicted > 0) {
+        logs.push({ id: nextId('log'), text: '✦ 灰烬焦土：灼热余烬翻涌，敌方陷入灼烧！', tone: 'warn' });
+      }
+    }
   }
 
   const remainingFoes = aliveFoes(battle);
@@ -1760,11 +2194,20 @@ export function buildEliteRewardOptions(player: PlayerState, enemy: EnemyState):
     const jobOk = !spec.jobs || spec.jobs.includes(player.job);
     return lvOk && s.value > 80 && jobOk;
   });
-  const equipPool = [...ITEM_TEMPLATES.weapons, ...ITEM_TEMPLATES.armors].filter(
+  const maxWeaponAtk = 4 + enemy.level * 2;
+  const maxArmorDef = 3 + enemy.level * 1.5;
+  const allJobSpecial = [...ITEM_TEMPLATES.weapons, ...ITEM_TEMPLATES.armors].filter(
     (t) => t.special && (!t.jobRestriction || t.jobRestriction.includes(player.job))
   );
+  const levelCappedEquip = allJobSpecial.filter((t) =>
+    t.itemType === 'weapon' ? t.ATK <= maxWeaponAtk : t.DEF <= maxArmorDef
+  );
+  const equipPool = levelCappedEquip.length > 0 ? levelCappedEquip : allJobSpecial;
 
   const options: EliteRewardOption[] = [];
+  const allRelics = Object.keys(RELIC_CATALOG) as RelicId[];
+  const unownedRelics = allRelics.filter((r) => !(player.relics ?? []).includes(r));
+
   if (scrollPool.length > 0) {
     const picked = scrollPool[Math.floor(Math.random() * scrollPool.length)];
     const jobs = SPELL_BOOK[picked.spellEnum].jobs?.map((j) => JOB_NAMES[j]).join('/') ?? '全职业';
@@ -1790,14 +2233,37 @@ export function buildEliteRewardOptions(player: PlayerState, enemy: EnemyState):
       itemTemplate: picked as unknown as Record<string, unknown>,
     });
   }
-  const goldAmt = 40 + enemy.level * 8;
-  options.push({
-    id: 'elite_gold',
-    kind: 'gold_potion',
-    label: `金币 ${goldAmt} + 中型生命药水 x1`,
-    detail: '稳健补给，恢复战力',
-    goldAmount: goldAmt,
-    itemTemplate: ITEM_TEMPLATES.potions[1] as unknown as Record<string, unknown>,
-  });
+  if (unownedRelics.length > 0 && options.length < 3) {
+    const relicId = unownedRelics[Math.floor(Math.random() * unownedRelics.length)];
+    const relic = RELIC_CATALOG[relicId];
+    options.push({
+      id: `elite_relic_${relicId}`,
+      kind: 'relic',
+      label: `遗物：${relic.name}`,
+      detail: relic.desc,
+      relicId,
+    });
+  } else {
+    const goldAmt = 40 + enemy.level * 8;
+    options.push({
+      id: 'elite_gold',
+      kind: 'gold_potion',
+      label: `金币 ${goldAmt} + 中型生命药水 x1`,
+      detail: '稳健补给，恢复战力',
+      goldAmount: goldAmt,
+      itemTemplate: ITEM_TEMPLATES.potions[1] as unknown as Record<string, unknown>,
+    });
+  }
+  if (options.length < 3) {
+    const goldAmt = 40 + enemy.level * 8;
+    options.push({
+      id: 'elite_gold',
+      kind: 'gold_potion',
+      label: `金币 ${goldAmt} + 中型生命药水 x1`,
+      detail: '稳健补给，恢复战力',
+      goldAmount: goldAmt,
+      itemTemplate: ITEM_TEMPLATES.potions[1] as unknown as Record<string, unknown>,
+    });
+  }
   return options;
 }

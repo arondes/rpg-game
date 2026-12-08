@@ -1,11 +1,13 @@
 import type {
   ArmorItem,
+  BiomeId,
   BountyItem,
   ContractSpec,
   DifficultyId,
   ElementType,
   JobId,
   PotionItem,
+  RelicId,
   ScrollItem,
   SpellId,
   SpellSpec,
@@ -59,6 +61,7 @@ export const BALANCE = {
   SUPERCONDUCT_BONUS: 0.3,
   HOLY_UNDEAD_BONUS: 0.5,
   IGNITE_MULTIPLIER: 2.0,
+  BURN_DETONATE_MULTIPLIER: 1.5,
 
   CHARGE_CYCLE: 3,
   HEALER_THRESHOLD: 0.35,
@@ -149,6 +152,18 @@ export const BALANCE = {
   BOUNTY_REFRESH_COST: 15,
   FORGE_BASE_COST: 45,
   FORGE_MAX_LEVEL: 5,
+  AFFIX_TRANSFER_ESSENCE: 25,
+  AFFIX_TRANSFER_GOLD: 20,
+  ENCHANT_ESSENCE: 30,
+  ENCHANT_GOLD: 30,
+  MAX_STORED_AFFIXES: 16,
+  MAX_ITEM_SPECIAL_KEYS: 4,
+  INN_THREAT_REDUCTION: 3,
+  SHRINE_THREAT_REDUCTION: 5,
+  TALENT_RESET_COST_PER_POINT: 12,
+  GAMBLER_BET_COST: 30,
+  GAMBLER_WIN_RATE: 0.45,
+  GAMBLER_WIN_PAYOUT: 65,
 
   DIFFICULTY_PRESETS: {
     easy: { name: '简单', desc: '敌人属性 -15%，金币/经验 +20%', hp: 0.85, atk: 0.85, gold: 1.2, exp: 1.2 },
@@ -260,32 +275,32 @@ export const SET_NAMES: Record<string, string> = {
 export const SET_BONUSES: Record<string, { name: string; desc: string; special: Record<string, number> }> = {
   frostiron: {
     name: '霜铁',
-    desc: '冰系法术伤害 +25%，暴击 +5%',
+    desc: '冰伤 +25%，暴击 +5% · 全套被动：暴击时 50% 冻结目标',
     special: { spell_ice: 0.25, crit: 0.05 },
   },
   bloodrune: {
     name: '血纹',
-    desc: '吸血 +8%，暴击伤害 +20%',
+    desc: '吸血 +8%，暴伤 +20% · 全套被动：生命低于50%时全伤 +20%',
     special: { lifesteal: 0.08, crit_damage: 0.2 },
   },
   mithril: {
     name: '秘银',
-    desc: '法术耗蓝 -10%，每回合回蓝 +2',
-    special: { mp_discount: 0.1, mp_regen: 2 },
+    desc: '耗蓝 -10%，回蓝 +2 · 全套被动：承伤 -12% 且施法回 2 MP',
+    special: { mp_discount: 0.1, mp_regen: 2, damage_taken: -0.12 },
   },
   dragonheart: {
     name: '龙魂',
-    desc: '火系法伤 +15%，暴击 +5%，每回合回蓝 +1',
+    desc: '火伤 +15%，暴击 +5%，回蓝 +1 · 全套被动：攻击附带 15% 龙焰追加伤',
     special: { spell_fire: 0.15, crit: 0.05, mp_regen: 1 },
   },
   stormcaller: {
     name: '唤雷',
-    desc: '雷系法伤 +20%，暴击 +6%',
+    desc: '雷伤 +20%，暴击 +6% · 全套被动：暴击额外落雷追击 30% ATK',
     special: { spell_lightning: 0.2, crit: 0.06 },
   },
   sunlight: {
     name: '圣阳',
-    desc: '圣光法伤 +25%，每回合回蓝 +2',
+    desc: '圣光 +25%，回蓝 +2 · 全套被动：每回合回 4% HP，对亡灵伤 +20%',
     special: { spell_holy: 0.25, mp_regen: 2 },
   },
 };
@@ -313,8 +328,12 @@ export function describeSpecial(special?: Record<string, number>): string {
   if (!special) return '';
   const parts = Object.entries(special).map(([key, val]) => {
     const label = SPECIAL_LABELS[key] ?? key;
-    if (key === 'mp_regen') return `${label}+${Math.round(val)}`;
-    return `${label}+${Math.round(val * 100)}%`;
+    if (key === 'mp_regen') {
+      const n = Math.round(val);
+      return `${label}${n >= 0 ? '+' : ''}${n}`;
+    }
+    const pct = Math.round(val * 100);
+    return `${label}${pct >= 0 ? '+' : ''}${pct}%`;
   });
   return parts.length ? `[${parts.join(',')}]` : '';
 }
@@ -896,24 +915,24 @@ export const ITEM_TEMPLATES: {
     { name: '刺客短刃', itemType: 'weapon', value: 19, shopValue: 38, ATK: 4, damageRange: [3, 6], jobRestriction: null, special: { crit: 0.12 } },
     { name: '吸血之刃', itemType: 'weapon', value: 40, shopValue: 80, ATK: 6, damageRange: [4, 7], jobRestriction: ['warrior'], special: { lifesteal: 0.12 } },
     { name: '巨人之锤', itemType: 'weapon', value: 128, shopValue: 256, ATK: 12, damageRange: [9, 15], jobRestriction: ['warrior'] },
-    { name: '霜铁短剑', itemType: 'weapon', value: 34, shopValue: 68, ATK: 6, damageRange: [4, 8], jobRestriction: ['warrior'], special: { crit: 0.05 }, setId: 'frostiron' },
-    { name: '霜铁法杖', itemType: 'weapon', value: 29, shopValue: 58, ATK: 5, damageRange: [3, 6], jobRestriction: ['mage'], special: { mp_regen: 1 }, setId: 'frostiron' },
+    { name: '霜铁短剑', itemType: 'weapon', value: 34, shopValue: 68, ATK: 6, damageRange: [4, 8], jobRestriction: ['warrior'], special: { crit: 0.05 }, setId: 'frostiron', element: 'ice' },
+    { name: '霜铁法杖', itemType: 'weapon', value: 29, shopValue: 58, ATK: 5, damageRange: [3, 6], jobRestriction: ['mage'], special: { mp_regen: 1 }, setId: 'frostiron', element: 'ice' },
     { name: '血纹战斧', itemType: 'weapon', value: 59, shopValue: 118, ATK: 8, damageRange: [5, 9], jobRestriction: ['warrior'], special: { lifesteal: 0.08 }, setId: 'bloodrune' },
     { name: '血纹匕首', itemType: 'weapon', value: 29, shopValue: 58, ATK: 5, damageRange: [3, 6], jobRestriction: null, special: { lifesteal: 0.06, crit: 0.05 }, setId: 'bloodrune' },
     { name: '秘银长剑', itemType: 'weapon', value: 74, shopValue: 148, ATK: 9, damageRange: [6, 10], jobRestriction: ['warrior'], special: { mp_regen: 1 }, setId: 'mithril' },
     { name: '秘银法杖', itemType: 'weapon', value: 54, shopValue: 108, ATK: 7, damageRange: [4, 7], jobRestriction: ['mage'], special: { mp_regen: 2 }, setId: 'mithril' },
-    { name: '龙魂之刃', itemType: 'weapon', value: 155, shopValue: 310, ATK: 13, damageRange: [8, 14], jobRestriction: ['warrior'], special: { crit: 0.1, spell_fire: 0.15 }, setId: 'dragonheart' },
+    { name: '龙魂之刃', itemType: 'weapon', value: 155, shopValue: 310, ATK: 13, damageRange: [8, 14], jobRestriction: ['warrior'], special: { crit: 0.1, spell_fire: 0.15 }, setId: 'dragonheart', element: 'fire' },
     { name: '铁锤', itemType: 'weapon', value: 42, shopValue: 84, ATK: 6, damageRange: [4, 8], jobRestriction: ['warrior'] },
     { name: '疾风双刃', itemType: 'weapon', value: 52, shopValue: 104, ATK: 6, damageRange: [4, 8], jobRestriction: null, special: { crit: 0.14 } },
-    { name: '烈焰魔杖', itemType: 'weapon', value: 50, shopValue: 100, ATK: 6, damageRange: [4, 7], jobRestriction: ['mage'], special: { spell_fire: 0.15 } },
-    { name: '雷鸣权杖', itemType: 'weapon', value: 76, shopValue: 152, ATK: 7, damageRange: [5, 8], jobRestriction: ['mage'], special: { spell_lightning: 0.18, mp_regen: 1 }, setId: 'stormcaller' },
-    { name: '唤雷战戟', itemType: 'weapon', value: 112, shopValue: 224, ATK: 10, damageRange: [7, 11], jobRestriction: ['warrior'], special: { crit: 0.08, spell_lightning: 0.12 }, setId: 'stormcaller' },
-    { name: '寒冰巨斧', itemType: 'weapon', value: 118, shopValue: 236, ATK: 10, damageRange: [7, 12], jobRestriction: ['warrior'], special: { spell_ice: 0.15, crit_damage: 0.15 }, setId: 'frostiron' },
-    { name: '晨曦圣剑', itemType: 'weapon', value: 126, shopValue: 252, ATK: 11, damageRange: [7, 12], jobRestriction: ['warrior'], special: { lifesteal: 0.08, spell_holy: 0.2 }, setId: 'sunlight' },
-    { name: '圣辉法典', itemType: 'weapon', value: 96, shopValue: 192, ATK: 9, damageRange: [5, 9], jobRestriction: ['mage'], special: { spell_holy: 0.22, mp_regen: 2 }, setId: 'sunlight' },
-    { name: '影牙匕首', itemType: 'weapon', value: 78, shopValue: 156, ATK: 8, damageRange: [5, 10], jobRestriction: null, special: { crit: 0.16, dodge: 0.08 } },
-    { name: '虚空法杖', itemType: 'weapon', value: 130, shopValue: 260, ATK: 11, damageRange: [6, 11], jobRestriction: ['mage'], special: { spell_shadow: 0.22, spell_dmg: 0.1, mp_regen: 2 } },
-    { name: '灰烬大剑', itemType: 'weapon', value: 185, shopValue: 370, ATK: 14, damageRange: [10, 16], jobRestriction: ['warrior'], special: { crit: 0.12, crit_damage: 0.25 } },
+    { name: '烈焰魔杖', itemType: 'weapon', value: 50, shopValue: 100, ATK: 6, damageRange: [4, 7], jobRestriction: ['mage'], special: { spell_fire: 0.15 }, element: 'fire' },
+    { name: '雷鸣权杖', itemType: 'weapon', value: 76, shopValue: 152, ATK: 7, damageRange: [5, 8], jobRestriction: ['mage'], special: { spell_lightning: 0.18, mp_regen: 1 }, setId: 'stormcaller', element: 'lightning' },
+    { name: '唤雷战戟', itemType: 'weapon', value: 112, shopValue: 224, ATK: 10, damageRange: [7, 11], jobRestriction: ['warrior'], special: { crit: 0.08, spell_lightning: 0.12 }, setId: 'stormcaller', element: 'lightning' },
+    { name: '寒冰巨斧', itemType: 'weapon', value: 118, shopValue: 236, ATK: 10, damageRange: [7, 12], jobRestriction: ['warrior'], special: { spell_ice: 0.15, crit_damage: 0.15 }, setId: 'frostiron', element: 'ice' },
+    { name: '晨曦圣剑', itemType: 'weapon', value: 126, shopValue: 252, ATK: 11, damageRange: [7, 12], jobRestriction: ['warrior'], special: { lifesteal: 0.08, spell_holy: 0.2 }, setId: 'sunlight', element: 'holy' },
+    { name: '圣辉法典', itemType: 'weapon', value: 96, shopValue: 192, ATK: 9, damageRange: [5, 9], jobRestriction: ['mage'], special: { spell_holy: 0.22, mp_regen: 2 }, setId: 'sunlight', element: 'holy' },
+    { name: '影牙匕首', itemType: 'weapon', value: 78, shopValue: 156, ATK: 8, damageRange: [5, 10], jobRestriction: null, special: { crit: 0.16, dodge: 0.08 }, element: 'shadow' },
+    { name: '虚空法杖', itemType: 'weapon', value: 130, shopValue: 260, ATK: 11, damageRange: [6, 11], jobRestriction: ['mage'], special: { spell_shadow: 0.22, spell_dmg: 0.1, mp_regen: 2 }, element: 'shadow' },
+    { name: '灰烬大剑', itemType: 'weapon', value: 185, shopValue: 370, ATK: 14, damageRange: [10, 16], jobRestriction: ['warrior'], special: { crit: 0.12, crit_damage: 0.25 }, element: 'fire' },
     { name: '星穹魔导杖', itemType: 'weapon', value: 172, shopValue: 344, ATK: 13, damageRange: [8, 13], jobRestriction: ['mage'], special: { spell_dmg: 0.18, mp_discount: 0.12, mp_regen: 3 } },
   ],
   armors: [
@@ -1216,6 +1235,8 @@ export const ELEMENT_STATUS: Record<string, [string, 'dot' | 'chill' | 'shock', 
   fire: ['灼烧', 'dot', 4, 2],
   ice: ['冻结', 'chill', 0, 2],
   lightning: ['感电', 'shock', 0, 2],
+  shadow: ['暗蚀', 'dot', 3, 2],
+  poison: ['中毒', 'dot', 5, 2],
 };
 
 export const ENEMY_RESISTS: Record<string, Partial<Record<ElementType, number>>> = {
@@ -1312,3 +1333,96 @@ export const BOUNTY_GOLD_ELITE = 120;
 export const BOUNTY_EXP_BASE = 30;
 export const BOUNTY_EXP_PER_DIST = 4;
 export const BOUNTY_EXP_ELITE = 60;
+
+export interface BiomeSpec {
+  id: BiomeId;
+  name: string;
+  shortEffect: string;
+  combatDesc: string;
+  accentColor: string;
+}
+
+export const BIOME_INFO: Record<BiomeId, BiomeSpec> = {
+  meadow: {
+    id: 'meadow',
+    name: '荒野林地',
+    shortEffect: '地势平稳',
+    combatDesc: '开阔草地，双方均无地形修正。',
+    accentColor: '#4ade80',
+  },
+  swamp: {
+    id: 'swamp',
+    name: '腐化沼泽',
+    shortEffect: '毒伤+20% / 每2回合毒雾',
+    combatDesc: '毒系伤害 +20%；每 2 回合沼气弥漫令敌方中毒（可配合火攻引爆）。',
+    accentColor: '#84cc16',
+  },
+  frost: {
+    id: 'frost',
+    name: '冰封峡谷',
+    shortEffect: '冰伤+20% · 火-10% / 开战寒霜',
+    combatDesc: '冰系伤害 +20%、火系 -10%；开战寒气给非冰系敌挂冻结（可配合火/雷反应）。',
+    accentColor: '#38bdf8',
+  },
+  ruins: {
+    id: 'ruins',
+    name: '古代遗迹',
+    shortEffect: '反应+15% · 施法-1MP',
+    combatDesc: '奥术石阵共鸣：元素反应伤害 +15%，所有法术 MP 消耗 -1（最低 1）。',
+    accentColor: '#a855f7',
+  },
+  ashland: {
+    id: 'ashland',
+    name: '灰烬焦土',
+    shortEffect: '火伤+20% · 冰-15% / 灼热余烬',
+    combatDesc: '火系伤害 +20%、冰系 -15%；每 2 回合余烬翻涌给敌方施加灼烧。',
+    accentColor: '#f97316',
+  },
+};
+
+export interface RelicSpec {
+  id: RelicId;
+  name: string;
+  short: string;
+  desc: string;
+}
+
+export const RELIC_CATALOG: Record<RelicId, RelicSpec> = {
+  ash_heart: {
+    id: 'ash_heart',
+    name: '灰烬之心',
+    short: '首击必暴并附火伤',
+    desc: '每场战斗第一次攻击或伤害法术必定暴击，并额外造成 25% ATK 火焰伤害。',
+  },
+  breaker_badge: {
+    id: 'breaker_badge',
+    name: '破阵徽记',
+    short: '对破绽敌伤+25%',
+    desc: '敌人处于破绽脆弱或定身状态时，你对其造成的全部伤害 +25%。',
+  },
+  blood_chalice: {
+    id: 'blood_chalice',
+    name: '猩红圣杯',
+    short: '击杀回12% HP',
+    desc: '战斗中每击败一个敌人（含精英随从），立即恢复 12% 最大生命。',
+  },
+  frost_prism: {
+    id: 'frost_prism',
+    name: '寒霜棱镜',
+    short: '元素反应回3MP并破防+1',
+    desc: '每次触发元素反应，额外恢复 3 MP 并对目标施加 +1 破防值。',
+  },
+  fortune_coin: {
+    id: 'fortune_coin',
+    name: '幸运古币',
+    short: '战后金币+25%',
+    desc: '战斗胜利金币收益 +25%，并略微提升精英战掉落品质。',
+  },
+  seer_eye: {
+    id: 'seer_eye',
+    name: '先知之眼',
+    short: '侦察视野+1格',
+    desc: '在地图移动与传送时，迷雾侦察半径 +1 格（开图更快）。',
+  },
+};
+

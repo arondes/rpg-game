@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { sfx } from './audio/sfx';
 import { BattleView } from './components/BattleView';
+import { CodexModal } from './components/CodexModal';
 import { InventoryModal } from './components/InventoryModal';
 import { LocationModal, type LocationModalKind } from './components/LocationModal';
+import { LogModal } from './components/LogModal';
 import { MapControlsPanel } from './components/MapControlsPanel';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { ShopModal } from './components/ShopModal';
 import { StatusModal } from './components/StatusModal';
 import { SummaryModal } from './components/SummaryModal';
@@ -21,6 +24,13 @@ import {
   resolveEndRound,
   useConsumableItem,
 } from './game/combat';
+import {
+  loadCodex,
+  recordEnemyDefeated,
+  recordEnemySeen,
+  saveCodex,
+  syncCodexFromGameState,
+} from './game/codex';
 import { SPELL_BOOK } from './game/data';
 import {
   acceptBounty,
@@ -30,18 +40,24 @@ import {
   buyUtilityItem,
   claimEliteReward,
   createNewGameState,
+  dismantleInventoryItem,
+  enchantWeaponElement,
   equipFromInventory,
   finalizeBattleFlee,
   finalizeBattleVictory,
   getBountyOffers,
   handlePlayerDeath,
+  makeLog,
   refreshBounties,
   refreshShopStock,
+  resetPlayerTalents,
   resolveRandomEvent,
   revisitCurrentTile,
   sellInventoryItem,
   sellRecommendedItems,
+  stampLog,
   stepMove,
+  transferAffixToEquipped,
   unequipSlot,
   upgradeEquippedItem,
   useInnRest,
@@ -52,11 +68,12 @@ import {
   useWaystone,
   zoneOf,
 } from './game/engine';
-import { hasSavedGame, loadGameFromStorage, saveGameToStorage } from './game/save';
+import { SAVE_VERSION, hasSavedGame, loadGameFromStorage, saveGameToStorage } from './game/save';
 import type {
   ArmorItem,
   BattleAnimationCue,
   BountyItem,
+  CodexData,
   DifficultyId,
   EliteRewardOption,
   GameItem,
@@ -71,6 +88,26 @@ import type {
 
 type ScreenMode = 'title' | 'playing' | 'paused' | 'gameover';
 
+const TITLE_PREFS_KEY = 'ashen_frontier_title_prefs_v1';
+
+function loadTitlePrefs(): { job: JobId; difficulty: DifficultyId } {
+  try {
+    const raw = window.localStorage.getItem(TITLE_PREFS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as { job?: unknown; difficulty?: unknown };
+      const job: JobId = parsed.job === 'mage' ? 'mage' : 'warrior';
+      const difficulty: DifficultyId =
+        parsed.difficulty === 'easy' || parsed.difficulty === 'hard' || parsed.difficulty === 'normal'
+          ? parsed.difficulty
+          : 'normal';
+      return { job, difficulty };
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return { job: 'warrior', difficulty: 'normal' };
+}
+
 function cloneStateForReact(state: GameState): GameState {
   return {
     ...state,
@@ -82,22 +119,49 @@ function cloneStateForReact(state: GameState): GameState {
 export default function App() {
   const [screen, setScreen] = useState<ScreenMode>('title');
   const [setupName, setSetupName] = useState('');
-  const [setupJob, setSetupJob] = useState<JobId>('warrior');
-  const [setupDifficulty, setSetupDifficulty] = useState<DifficultyId>('normal');
+  const [setupSeed, setSetupSeed] = useState('');
+  const [setupJob, setSetupJob] = useState<JobId>(() => loadTitlePrefs().job);
+  const [setupDifficulty, setSetupDifficulty] = useState<DifficultyId>(() => loadTitlePrefs().difficulty);
   const [saveExists, setSaveExists] = useState<boolean>(() => hasSavedGame());
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        TITLE_PREFS_KEY,
+        JSON.stringify({ job: setupJob, difficulty: setupDifficulty })
+      );
+    } catch {
+      // Ignore storage write errors
+    }
+  }, [setupJob, setupDifficulty]);
 
   const [gameState, setGameState] = useState<GameState | null>(null);
   const [logs, setLogs] = useState<LogMessage[]>([]);
   const [cues, setCues] = useState<BattleAnimationCue[]>([]);
+  const [codex, setCodex] = useState<CodexData>(() => loadCodex());
   const [muted, setMuted] = useState<boolean>(() => sfx.isMuted());
   const [bgmEnabled, setBgmEnabled] = useState<boolean>(() => sfx.isBgmEnabled());
   const [battleDrawer, setBattleDrawer] = useState<'spells' | 'items'>('spells');
+  const [battleFocus, setBattleFocus] = useState<'attack' | 'spells' | 'items'>('attack');
+  const [spellFocusSeq, setSpellFocusSeq] = useState(0);
 
   // Modals
   const [showInventory, setShowInventory] = useState(false);
   const [showStatus, setShowStatus] = useState(false);
   const [showShop, setShowShop] = useState(false);
+  const [showCodex, setShowCodex] = useState(false);
+  const [showLogs, setShowLogs] = useState(false);
   const [locationModal, setLocationModal] = useState<LocationModalKind | null>(null);
+
+  const logsRef = useRef<LogMessage[]>([]);
+  const codexRef = useRef<CodexData>(codex);
+  codexRef.current = codex;
+  const playRootRef = useRef<HTMLDivElement | null>(null);
+  const focusPlayRoot = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      playRootRef.current?.focus({ preventScroll: true });
+    });
+  }, []);
 
   const victoryTimerRef = useRef<number | null>(null);
   const clearVictoryTimer = useCallback(() => {
@@ -109,8 +173,42 @@ export default function App() {
 
   useEffect(() => clearVictoryTimer, [clearVictoryTimer]);
 
+  const syncCodex = useCallback(
+    (state: GameState, opts?: { seenBattle?: boolean; defeatedBattle?: boolean }) => {
+      let cur = codexRef.current;
+      let changed = false;
+
+      if (opts?.seenBattle && state.battle) {
+        for (const f of [state.battle.mainEnemy, ...state.battle.escorts]) {
+          const r = recordEnemySeen(cur, f.name);
+          cur = r.codex;
+          changed = changed || r.changed;
+        }
+      }
+      if (opts?.defeatedBattle && state.battle) {
+        for (const f of [state.battle.mainEnemy, ...state.battle.escorts]) {
+          const r = recordEnemyDefeated(cur, f.name);
+          cur = r.codex;
+          changed = changed || r.changed;
+        }
+      }
+
+      const synced = syncCodexFromGameState(cur, state);
+      cur = synced.codex;
+      changed = changed || synced.changed;
+
+      if (changed) {
+        codexRef.current = cur;
+        setCodex(cur);
+        saveCodex(cur);
+      }
+    },
+    []
+  );
+
   const persistAutoSave = useCallback((state: GameState) => {
     if (state.battle || state.summaryMode === 'retire') return;
+    state.recentLogs = logsRef.current.slice(-200);
     if (saveGameToStorage(state)) {
       setSaveExists(true);
     }
@@ -143,7 +241,10 @@ export default function App() {
 
   const appendLogs = useCallback((newLogs: LogMessage[]) => {
     if (!newLogs.length) return;
-    setLogs((prev) => [...prev.slice(-120), ...newLogs]);
+    const stamped = newLogs.map((l) => stampLog(l));
+    const next = [...logsRef.current.slice(-400), ...stamped];
+    logsRef.current = next;
+    setLogs(next);
   }, []);
 
   const pushCues = useCallback((newCues: BattleAnimationCue[]) => {
@@ -152,31 +253,39 @@ export default function App() {
   }, []);
 
   const startNewGame = useCallback(
-    (overrideName?: string, overrideJob?: JobId, overrideDiff?: DifficultyId) => {
+    (overrideName?: string, overrideJob?: JobId, overrideDiff?: DifficultyId, overrideSeed?: string) => {
       clearVictoryTimer();
       const fresh = createNewGameState(
         overrideName ?? setupName,
         overrideJob ?? setupJob,
-        overrideDiff ?? setupDifficulty
+        overrideDiff ?? setupDifficulty,
+        overrideSeed ?? setupSeed
       );
+      const intro = [
+        makeLog(
+          `踏入灰烬边境！探索 75 个区域并击败 (${fresh.bossPos[0]},${fresh.bossPos[1]}) 的灰烬主宰即可获胜。`,
+          'title',
+          'system'
+        ),
+      ];
+      logsRef.current = intro;
+      setLogs(intro);
       setGameState(fresh);
-      setLogs([
-        {
-          id: nextId('log'),
-          text: `踏入灰烬边境！探索 75 个区域并击败 (${fresh.bossPos[0]},${fresh.bossPos[1]}) 的灰烬主宰即可获胜。`,
-          tone: 'title',
-        },
-      ]);
       setCues([]);
       setBattleDrawer('spells');
+      setBattleFocus(fresh.player.job === 'mage' ? 'spells' : 'attack');
       setShowInventory(false);
       setShowStatus(false);
       setShowShop(false);
+      setShowCodex(false);
+      setShowLogs(false);
       setLocationModal(null);
       setScreen('playing');
+      syncCodex(fresh);
       persistAutoSave(fresh);
+      focusPlayRoot();
     },
-    [setupName, setupJob, setupDifficulty, clearVictoryTimer, persistAutoSave]
+    [setupName, setupSeed, setupJob, setupDifficulty, clearVictoryTimer, persistAutoSave, syncCodex, focusPlayRoot]
   );
 
   // Support ?autostart=1 for automated verification
@@ -194,20 +303,49 @@ export default function App() {
       setSaveExists(false);
       return;
     }
+    const restoredLogs = [
+      ...(loaded.recentLogs ?? []).map((l) => stampLog(l)),
+      makeLog('已读取本地存档，继续边境探索。', 'good', 'system'),
+      ...(loaded.futureVersion
+        ? [
+            makeLog(
+              `检测到更高版本存档 (v${loaded.futureVersion} > v${SAVE_VERSION})，已启用只读保护，避免覆盖原有高版本数据。`,
+              'warn',
+              'system'
+            ),
+          ]
+        : []),
+    ].slice(-400);
+    logsRef.current = restoredLogs;
+    setLogs(restoredLogs);
     setGameState(loaded);
-    setLogs([{ id: nextId('log'), text: '已读取本地存档，继续边境探索。', tone: 'good' }]);
     setCues([]);
     setBattleDrawer('spells');
+    setBattleFocus(loaded.player.job === 'mage' ? 'spells' : 'attack');
     setShowInventory(false);
     setShowStatus(false);
     setShowShop(false);
+    setShowCodex(false);
+    setShowLogs(false);
     setLocationModal(null);
-    setScreen('playing');
-  }, [clearVictoryTimer]);
+    setScreen(loaded.summaryMode === 'victory' ? 'gameover' : 'playing');
+    syncCodex(loaded);
+    focusPlayRoot();
+  }, [clearVictoryTimer, syncCodex, focusPlayRoot]);
 
   const handleTileInteraction = useCallback(
     (state: GameState, res: ReturnType<typeof stepMove>) => {
       appendLogs(res.logs);
+      if (res.kind === 'battle' && state.battle) {
+        setBattleDrawer('spells');
+        setBattleFocus(state.player.job === 'mage' ? 'spells' : 'attack');
+        if (state.player.job === 'mage') {
+          setSpellFocusSeq((n) => n + 1);
+        }
+        syncCodex(state, { seenBattle: true });
+      } else {
+        syncCodex(state);
+      }
       if (res.kind === 'shop') setShowShop(true);
       else if (res.kind === 'inn') setLocationModal({ kind: 'inn' });
       else if (res.kind === 'tavern') setLocationModal({ kind: 'tavern', rumor: null });
@@ -229,13 +367,13 @@ export default function App() {
       }
       persistAutoSave(state);
     },
-    [appendLogs, persistAutoSave]
+    [appendLogs, persistAutoSave, syncCodex]
   );
 
   const handleMove = useCallback(
     (dx: number, dy: number) => {
       if (!gameState || gameState.battle || screen !== 'playing') return;
-      if (showInventory || showStatus || showShop || locationModal) return;
+      if (showInventory || showStatus || showShop || showCodex || showLogs || locationModal) return;
       sfx.playStep();
       const res = stepMove(gameState, dx, dy);
       if (res.logs.some((l) => l.text.includes('获得了'))) {
@@ -244,20 +382,20 @@ export default function App() {
       setGameState(cloneStateForReact(gameState));
       handleTileInteraction(gameState, res);
     },
-    [gameState, screen, showInventory, showStatus, showShop, locationModal, handleTileInteraction]
+    [gameState, screen, showInventory, showStatus, showShop, showCodex, showLogs, locationModal, handleTileInteraction]
   );
 
   const handleRevisit = useCallback(() => {
     if (!gameState || gameState.battle || screen !== 'playing') return;
-    if (showInventory || showStatus || showShop || locationModal) return;
+    if (showInventory || showStatus || showShop || showCodex || showLogs || locationModal) return;
     const res = revisitCurrentTile(gameState);
     setGameState(cloneStateForReact(gameState));
     handleTileInteraction(gameState, res);
-  }, [gameState, screen, showInventory, showStatus, showShop, locationModal, handleTileInteraction]);
+  }, [gameState, screen, showInventory, showStatus, showShop, showCodex, showLogs, locationModal, handleTileInteraction]);
 
   const handleUseTorch = useCallback(() => {
     if (!gameState || gameState.battle || screen !== 'playing') return;
-    if (showInventory || showStatus || showShop || locationModal) return;
+    if (showInventory || showStatus || showShop || showCodex || showLogs || locationModal) return;
     const res = useTorch(gameState);
     appendLogs(res.logs);
     if (res.ok) {
@@ -265,11 +403,11 @@ export default function App() {
       persistAutoSave(gameState);
     }
     setGameState(cloneStateForReact(gameState));
-  }, [gameState, screen, showInventory, showStatus, showShop, locationModal, appendLogs, persistAutoSave]);
+  }, [gameState, screen, showInventory, showStatus, showShop, showCodex, showLogs, locationModal, appendLogs, persistAutoSave]);
 
   const handleUseWaystone = useCallback(() => {
     if (!gameState || gameState.battle || screen !== 'playing') return;
-    if (showInventory || showStatus || showShop || locationModal) return;
+    if (showInventory || showStatus || showShop || showCodex || showLogs || locationModal) return;
     const res = useWaystone(gameState);
     appendLogs(res.logs);
     if (res.ok) {
@@ -281,7 +419,7 @@ export default function App() {
       }
     }
     setGameState(cloneStateForReact(gameState));
-  }, [gameState, screen, showInventory, showStatus, showShop, locationModal, appendLogs, persistAutoSave]);
+  }, [gameState, screen, showInventory, showStatus, showShop, showCodex, showLogs, locationModal, appendLogs, persistAutoSave]);
 
   // Combat Turn Flow
   const finishEnemyPhaseIfBattleContinues = useCallback(
@@ -289,16 +427,34 @@ export default function App() {
       const battle = state.battle;
       if (!battle) return;
 
+      // If player already died during their own phase (e.g. spiked thorns), resolve defeat immediately
+      if (state.player.HP <= 0) {
+        sfx.playDefeat();
+        const death = handlePlayerDeath(state);
+        appendLogs(death.logs);
+        persistAutoSave(state);
+        setGameState(cloneStateForReact(state));
+        setLocationModal({
+          kind: 'death',
+          lostGold: death.lostGold,
+          droppedGear: death.droppedGear,
+          revivePos: death.revivePos,
+        });
+        return;
+      }
+
       // Check if player already wiped all foes during player phase
       if (aliveFoes(battle).length === 0) {
         const wasElite = battle.mainEnemy.enemyType === 'elite';
         const eliteSnapshot = battle.mainEnemy;
         appendLogs(finalizeBattleVictory(state));
+        syncCodex(state, { defeatedBattle: true });
         sfx.playVictory();
         if (wasElite) {
           battle.eliteRewardPending = buildEliteRewardOptions(state.player, eliteSnapshot);
           setGameState(cloneStateForReact(state));
         } else {
+          persistAutoSave({ ...state, battle: null });
           setGameState(cloneStateForReact(state));
           clearVictoryTimer();
           victoryTimerRef.current = window.setTimeout(() => dismissVictory(), 750);
@@ -336,11 +492,13 @@ export default function App() {
         const wasElite = battle.mainEnemy.enemyType === 'elite';
         const eliteSnapshot = battle.mainEnemy;
         appendLogs(finalizeBattleVictory(state));
+        syncCodex(state, { defeatedBattle: true });
         sfx.playVictory();
         if (wasElite) {
           battle.eliteRewardPending = buildEliteRewardOptions(state.player, eliteSnapshot);
           setGameState(cloneStateForReact(state));
         } else {
+          persistAutoSave({ ...state, battle: null });
           setGameState(cloneStateForReact(state));
           clearVictoryTimer();
           victoryTimerRef.current = window.setTimeout(() => dismissVictory(), 750);
@@ -350,11 +508,12 @@ export default function App() {
 
       setGameState(cloneStateForReact(state));
     },
-    [appendLogs, pushCues, dismissVictory, clearVictoryTimer, persistAutoSave]
+    [appendLogs, pushCues, dismissVictory, clearVictoryTimer, persistAutoSave, syncCodex]
   );
 
   const handleBattleAttack = useCallback(() => {
     if (!gameState?.battle || gameState.battle.ended) return;
+    setBattleFocus('attack');
     const out = executePlayerAttack(gameState.player, gameState.battle);
     appendLogs(out.logs);
     pushCues(out.cues);
@@ -381,6 +540,7 @@ export default function App() {
   const handleBattleSpell = useCallback(
     (spellId: SpellId) => {
       if (!gameState?.battle || gameState.battle.ended) return;
+      setBattleFocus('spells');
       const out = executePlayerSpell(gameState.player, gameState.battle, spellId);
       appendLogs(out.logs);
       pushCues(out.cues);
@@ -400,6 +560,7 @@ export default function App() {
   const handleBattleConsumable = useCallback(
     (item: PotionItem | ScrollItem) => {
       if (!gameState?.battle || gameState.battle.ended) return;
+      const hpBefore = gameState.player.HP;
       const res = useConsumableItem(gameState.player, item);
       appendLogs(res.logs);
       if (!res.used) {
@@ -407,6 +568,8 @@ export default function App() {
         return;
       }
       if (item.itemType === 'potion') {
+        const healed = Math.max(0, gameState.player.HP - hpBefore);
+        gameState.battle.healingDone = (gameState.battle.healingDone ?? 0) + healed;
         sfx.playHeal();
         pushCues([
           {
@@ -421,10 +584,11 @@ export default function App() {
         ]);
       } else {
         sfx.playPickup();
+        syncCodex(gameState);
       }
       finishEnemyPhaseIfBattleContinues(gameState);
     },
-    [gameState, appendLogs, pushCues, finishEnemyPhaseIfBattleContinues]
+    [gameState, appendLogs, pushCues, finishEnemyPhaseIfBattleContinues, syncCodex]
   );
 
   const handleBattleFlee = useCallback(() => {
@@ -446,6 +610,7 @@ export default function App() {
       sfx.playPickup();
       appendLogs(claimEliteReward(gameState, opt));
       gameState.battle = null;
+      syncCodex(gameState);
       persistAutoSave(gameState);
       setGameState(cloneStateForReact(gameState));
       if (gameState.summaryMode === 'victory') {
@@ -453,152 +618,185 @@ export default function App() {
         setScreen('gameover');
       }
     },
-    [gameState, appendLogs, persistAutoSave]
+    [gameState, appendLogs, persistAutoSave, syncCodex]
   );
 
-  // Global keyboard handler with input focus guard
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const inInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+  // Global keyboard handler backed by ref + capture phase so initial arrows & IME WASD work reliably
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const target = e.target as HTMLElement | null;
+    const inInput = Boolean(
+      target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    );
 
-      if (screen === 'title') {
-        if (e.key === 'Enter' || (e.key === ' ' && !inInput)) {
-          e.preventDefault();
-          startNewGame();
-        }
-        return;
-      }
-
-      if (inInput) return;
-
-      const key = e.key.toLowerCase();
-      if (key === 'm') {
-        setMuted(sfx.toggleMute());
-        return;
-      }
-
-      if (e.key === 'Escape' || key === 'p') {
+    if (screen === 'title') {
+      if (inInput && e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
-        if (showInventory) setShowInventory(false);
-        else if (showStatus) setShowStatus(false);
-        else if (showShop) setShowShop(false);
-        else if (locationModal) {
-          if (locationModal.kind === 'event' && !locationModal.event.resolvedText) {
-            return;
-          }
-          setLocationModal(null);
-        } else if (screen === 'playing') setScreen('paused');
-        else if (screen === 'paused') setScreen('playing');
+        target?.blur();
         return;
       }
-
-      if (screen !== 'playing' || !gameState) return;
-      if (showInventory || showStatus || showShop || locationModal) return;
-
-      if (key === 'h') {
-        setLocationModal({ kind: 'help' });
+      const focusedButton = target?.closest('button') as HTMLButtonElement | null;
+      if (focusedButton && !focusedButton.hasAttribute('data-start')) {
         return;
       }
+      if ((e.key === 'Enter' && !e.isComposing) || ((e.key === ' ' || e.code === 'Space') && !inInput)) {
+        e.preventDefault();
+        startNewGame();
+      }
+      return;
+    }
 
-      // Combat hotkeys
-      if (gameState.battle && !gameState.battle.eliteRewardPending) {
-        if (key === 'a') {
-          e.preventDefault();
-          handleBattleAttack();
-        } else if (key === 'g') {
-          e.preventDefault();
-          handleBattleBlock();
-        } else if (key === 's') {
-          e.preventDefault();
-          setBattleDrawer('spells');
-        } else if (key === 'u') {
-          e.preventDefault();
-          setBattleDrawer('items');
-        } else if (key === 'r') {
-          e.preventDefault();
-          handleBattleFlee();
-        } else if (key === 't') {
-          const foes = aliveFoes(gameState.battle);
-          if (foes.length > 1) {
-            gameState.battle.targetIndex = (gameState.battle.targetIndex + 1) % foes.length;
-            setGameState(cloneStateForReact(gameState));
-          }
-        } else if (/^[1-9]$/.test(key)) {
-          const idx = Number(key) - 1;
-          const sid = gameState.player.spells[idx];
-          if (sid) handleBattleSpell(sid);
+    if (inInput) return;
+
+    const key = e.key.toLowerCase();
+    const code = e.code;
+    if (key === 'm' || code === 'KeyM') {
+      setMuted(sfx.toggleMute());
+      return;
+    }
+
+    if (e.key === 'Escape' || code === 'Escape' || key === 'p' || code === 'KeyP') {
+      e.preventDefault();
+      if (showInventory) {
+        setShowInventory(false);
+        focusPlayRoot();
+      } else if (showStatus) {
+        setShowStatus(false);
+        focusPlayRoot();
+      } else if (showShop) {
+        setShowShop(false);
+        focusPlayRoot();
+      } else if (showCodex) {
+        setShowCodex(false);
+        focusPlayRoot();
+      } else if (showLogs) {
+        setShowLogs(false);
+        focusPlayRoot();
+      } else if (locationModal) {
+        if (locationModal.kind === 'event' && !locationModal.event.resolvedText) {
+          return;
         }
-        return;
+        setLocationModal(null);
+        focusPlayRoot();
+      } else if (screen === 'playing') setScreen('paused');
+      else if (screen === 'paused') {
+        setScreen('playing');
+        focusPlayRoot();
       }
+      return;
+    }
 
-      // Map exploration hotkeys
-      if (!gameState.battle) {
-        if (e.key === 'ArrowUp' || key === 'w') {
-          e.preventDefault();
-          handleMove(0, -1);
-        } else if (e.key === 'ArrowDown' || key === 's') {
-          e.preventDefault();
-          handleMove(0, 1);
-        } else if (e.key === 'ArrowLeft' || key === 'a') {
-          e.preventDefault();
-          handleMove(-1, 0);
-        } else if (e.key === 'ArrowRight' || key === 'd') {
-          e.preventDefault();
-          handleMove(1, 0);
-        } else if (key === 'r') {
-          e.preventDefault();
-          handleRevisit();
-        } else if (key === 'f') {
-          e.preventDefault();
-          handleUseTorch();
-        } else if (key === 'b') {
-          setShowInventory(true);
-        } else if (key === 'i') {
-          setShowStatus(true);
+    if (screen !== 'playing' || !gameState) return;
+    if (showInventory || showStatus || showShop || showCodex || showLogs || locationModal) return;
+
+    if (key === 'h' || code === 'KeyH') {
+      setLocationModal({ kind: 'help' });
+      return;
+    }
+    if (key === 'k' || code === 'KeyK') {
+      syncCodex(gameState);
+      setShowCodex(true);
+      return;
+    }
+    if (key === 'l' || code === 'KeyL') {
+      setShowLogs(true);
+      return;
+    }
+
+    // Combat hotkeys
+    if (gameState.battle && !gameState.battle.eliteRewardPending) {
+      if (key === 'a' || code === 'KeyA') {
+        e.preventDefault();
+        handleBattleAttack();
+      } else if (key === 'g' || code === 'KeyG') {
+        e.preventDefault();
+        handleBattleBlock();
+      } else if (key === 's' || code === 'KeyS') {
+        e.preventDefault();
+        setBattleDrawer('spells');
+        setBattleFocus('spells');
+        setSpellFocusSeq((n) => n + 1);
+      } else if (key === 'u' || code === 'KeyU') {
+        e.preventDefault();
+        setBattleDrawer('items');
+        setBattleFocus('items');
+      } else if (key === 'r' || code === 'KeyR') {
+        e.preventDefault();
+        handleBattleFlee();
+      } else if (key === 't' || code === 'KeyT') {
+        const foes = aliveFoes(gameState.battle);
+        if (foes.length > 1) {
+          gameState.battle.targetIndex = (gameState.battle.targetIndex + 1) % foes.length;
+          setGameState(cloneStateForReact(gameState));
         }
+      } else if (/^[1-9]$/.test(key) || /^Digit[1-9]$/.test(code)) {
+        const idx = (/^[1-9]$/.test(key) ? Number(key) : Number(code.slice(5))) - 1;
+        const sid = gameState.player.spells[idx];
+        if (sid) handleBattleSpell(sid);
       }
-    };
+      return;
+    }
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    screen,
-    gameState,
-    showInventory,
-    showStatus,
-    showShop,
-    locationModal,
-    startNewGame,
-    handleMove,
-    handleRevisit,
-    handleUseTorch,
-    handleBattleAttack,
-    handleBattleBlock,
-    handleBattleFlee,
-    handleBattleSpell,
-  ]);
+    // Map exploration hotkeys (support both Arrow keys and WASD even under IME)
+    if (!gameState.battle) {
+      if (e.key === 'ArrowUp' || code === 'ArrowUp' || key === 'w' || code === 'KeyW') {
+        e.preventDefault();
+        handleMove(0, -1);
+      } else if (e.key === 'ArrowDown' || code === 'ArrowDown' || key === 's' || code === 'KeyS') {
+        e.preventDefault();
+        handleMove(0, 1);
+      } else if (e.key === 'ArrowLeft' || code === 'ArrowLeft' || key === 'a' || code === 'KeyA') {
+        e.preventDefault();
+        handleMove(-1, 0);
+      } else if (e.key === 'ArrowRight' || code === 'ArrowRight' || key === 'd' || code === 'KeyD') {
+        e.preventDefault();
+        handleMove(1, 0);
+      } else if (key === 'r' || code === 'KeyR') {
+        e.preventDefault();
+        handleRevisit();
+      } else if (key === 'f' || code === 'KeyF') {
+        e.preventDefault();
+        handleUseTorch();
+      } else if (key === 'b' || code === 'KeyB') {
+        setShowInventory(true);
+      } else if (key === 'i' || code === 'KeyI') {
+        setShowStatus(true);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => keyHandlerRef.current(e);
+    window.addEventListener('keydown', listener, true);
+    return () => window.removeEventListener('keydown', listener, true);
+  }, []);
 
   if (screen === 'title' || !gameState) {
     return (
-      <TitleScreen
-        name={setupName}
-        job={setupJob}
-        difficulty={setupDifficulty}
-        hasSave={saveExists}
-        onNameChange={setSetupName}
-        onJobChange={setSetupJob}
-        onDifficultyChange={setSetupDifficulty}
-        onStartNew={() => startNewGame()}
-        onContinueSave={handleContinueSave}
-      />
+      <>
+        <TitleScreen
+          name={setupName}
+          seed={setupSeed}
+          job={setupJob}
+          difficulty={setupDifficulty}
+          hasSave={saveExists}
+          onNameChange={setSetupName}
+          onSeedChange={setSetupSeed}
+          onJobChange={setSetupJob}
+          onDifficultyChange={setSetupDifficulty}
+          onStartNew={() => startNewGame()}
+          onContinueSave={handleContinueSave}
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
   const currentZone = zoneOf(gameState.playerPos[0], gameState.playerPos[1]);
 
   return (
-    <div className="min-h-screen bg-[#0b0e14] text-slate-100 flex flex-col">
+    <div ref={playRootRef} tabIndex={-1} className="min-h-screen bg-[#0b0e14] text-slate-100 flex flex-col outline-none">
       <div className="w-full max-w-[1200px] mx-auto px-3 sm:px-5 py-3 flex-1 flex flex-col gap-3">
         <TopHudBar
           state={gameState}
@@ -606,13 +804,28 @@ export default function App() {
           bgmEnabled={bgmEnabled}
           onToggleMute={() => setMuted(sfx.toggleMute())}
           onToggleBgm={() => setBgmEnabled(sfx.toggleBgm())}
+          onOpenCodex={() => {
+            syncCodex(gameState);
+            setShowCodex(true);
+          }}
           onOpenHelp={() => setLocationModal({ kind: 'help' })}
           onOpenPause={() => setScreen('paused')}
           onQuickSave={() => {
+            if (gameState.futureVersion && gameState.futureVersion > SAVE_VERSION) {
+              appendLogs([
+                makeLog(
+                  `已阻止保存：当前存档来自更高版本 (v${gameState.futureVersion})，避免覆盖原有存档。`,
+                  'warn',
+                  'system'
+                ),
+              ]);
+              return;
+            }
+            gameState.recentLogs = logsRef.current.slice(-200);
             if (saveGameToStorage(gameState)) {
               setSaveExists(true);
               sfx.playPickup();
-              appendLogs([{ id: nextId('log'), text: '进度已保存到本地浏览器。', tone: 'good' }]);
+              appendLogs([makeLog('进度已保存到本地浏览器。', 'good', 'system')]);
             }
           }}
         />
@@ -626,7 +839,15 @@ export default function App() {
             cues={cues}
             logs={logs}
             drawer={battleDrawer}
-            onChangeDrawer={setBattleDrawer}
+            focusTarget={battleFocus}
+            spellFocusSeq={spellFocusSeq}
+            onChangeDrawer={(next) => {
+              setBattleDrawer(next);
+              setBattleFocus(next);
+              if (next === 'spells') {
+                setSpellFocusSeq((n) => n + 1);
+              }
+            }}
             onAttack={handleBattleAttack}
             onBlock={handleBattleBlock}
             onCastSpell={handleBattleSpell}
@@ -638,9 +859,14 @@ export default function App() {
               setGameState(cloneStateForReact(gameState));
             }}
             onClaimEliteReward={handleClaimEliteReward}
+            onOpenLogs={() => setShowLogs(true)}
             onDismissVictory={() => {
+              const nextSnap =
+                gameState.battle && !gameState.battle.eliteRewardPending
+                  ? { ...gameState, battle: null }
+                  : gameState;
               dismissVictory();
-              persistAutoSave(gameState);
+              persistAutoSave(nextSnap);
             }}
           />
         ) : (
@@ -669,6 +895,7 @@ export default function App() {
                 onRevisit={handleRevisit}
                 onOpenInventory={() => setShowInventory(true)}
                 onOpenStatus={() => setShowStatus(true)}
+                onOpenLogs={() => setShowLogs(true)}
                 onUseTorch={handleUseTorch}
                 onUseWaystone={handleUseWaystone}
               />
@@ -687,6 +914,7 @@ export default function App() {
             appendLogs(res.logs);
             if (res.ok) {
               sfx.playPickup();
+              syncCodex(gameState);
               persistAutoSave(gameState);
             }
             setGameState(cloneStateForReact(gameState));
@@ -701,7 +929,12 @@ export default function App() {
             const res = useConsumableItem(gameState.player, item);
             appendLogs(res.logs);
             if (res.used) {
-              sfx.playHeal();
+              if (item.itemType === 'scroll') {
+                sfx.playPickup();
+                syncCodex(gameState);
+              } else {
+                sfx.playHeal();
+              }
               persistAutoSave(gameState);
             }
             setGameState(cloneStateForReact(gameState));
@@ -722,6 +955,15 @@ export default function App() {
             }
             setGameState(cloneStateForReact(gameState));
           }}
+          onResetTalents={() => {
+            const res = resetPlayerTalents(gameState.player);
+            appendLogs(res.logs);
+            if (res.ok) {
+              sfx.playPickup();
+              persistAutoSave(gameState);
+            }
+            setGameState(cloneStateForReact(gameState));
+          }}
         />
       )}
 
@@ -734,6 +976,7 @@ export default function App() {
             appendLogs(res.logs);
             if (res.ok) {
               sfx.playPickup();
+              syncCodex(gameState);
               persistAutoSave(gameState);
             }
             setGameState(cloneStateForReact(gameState));
@@ -765,6 +1008,33 @@ export default function App() {
             }
             setGameState(cloneStateForReact(gameState));
           }}
+          onDismantleItem={(item) => {
+            const res = dismantleInventoryItem(gameState.player, item);
+            appendLogs(res.logs);
+            if (res.ok) {
+              sfx.playStagger();
+              persistAutoSave(gameState);
+            }
+            setGameState(cloneStateForReact(gameState));
+          }}
+          onTransferAffix={(affixId, slot) => {
+            const res = transferAffixToEquipped(gameState.player, affixId, slot);
+            appendLogs(res.logs);
+            if (res.ok) {
+              sfx.playCrit();
+              persistAutoSave(gameState);
+            }
+            setGameState(cloneStateForReact(gameState));
+          }}
+          onEnchantWeapon={(element) => {
+            const res = enchantWeaponElement(gameState.player, element);
+            appendLogs(res.logs);
+            if (res.ok) {
+              sfx.playSpell(element);
+              persistAutoSave(gameState);
+            }
+            setGameState(cloneStateForReact(gameState));
+          }}
           onSell={(item: GameItem, sellAll = false) => {
             const res = sellInventoryItem(gameState.player, item, sellAll);
             appendLogs(res.logs);
@@ -785,6 +1055,10 @@ export default function App() {
           }}
         />
       )}
+
+      {showCodex && <CodexModal codex={codex} onClose={() => setShowCodex(false)} />}
+
+      {showLogs && <LogModal logs={logs} onClose={() => setShowLogs(false)} />}
 
       {locationModal && (
         <LocationModal
@@ -867,7 +1141,11 @@ export default function App() {
               return;
             }
             if (out.triggerMirrorBattle) {
+              setBattleDrawer('spells');
+              setBattleFocus(gameState.player.job === 'mage' ? 'spells' : 'attack');
+              if (gameState.player.job === 'mage') setSpellFocusSeq((n) => n + 1);
               setLocationModal(null);
+              syncCodex(gameState, { seenBattle: true });
               setGameState(cloneStateForReact(gameState));
               return;
             }
@@ -893,14 +1171,27 @@ export default function App() {
           state={gameState}
           onResume={() => {
             gameState.summaryMode = null;
+            persistAutoSave(gameState);
             setGameState(cloneStateForReact(gameState));
             setScreen('playing');
           }}
           onSave={() => {
+            if (gameState.futureVersion && gameState.futureVersion > SAVE_VERSION) {
+              appendLogs([
+                makeLog(
+                  `已阻止保存：当前存档来自更高版本 (v${gameState.futureVersion})，避免覆盖原有存档。`,
+                  'warn',
+                  'system'
+                ),
+              ]);
+              setScreen('playing');
+              return;
+            }
+            gameState.recentLogs = logsRef.current.slice(-200);
             if (saveGameToStorage(gameState)) {
               setSaveExists(true);
               sfx.playPickup();
-              appendLogs([{ id: nextId('log'), text: '进度已保存到本地。', tone: 'good' }]);
+              appendLogs([makeLog('进度已保存到本地。', 'good', 'system')]);
               setScreen('playing');
             }
           }}
@@ -917,6 +1208,7 @@ export default function App() {
           onPlayAgain={() => startNewGame()}
         />
       )}
+      <OfflineIndicator />
     </div>
   );
 }

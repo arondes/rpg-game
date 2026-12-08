@@ -1,9 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Coins, Flame, Hammer, Navigation, RefreshCw, Shield, ShoppingBag, Sparkles, Swords, Trash2, X } from 'lucide-react';
+import { Coins, Flame, Hammer, Navigation, RefreshCw, Shield, ShoppingBag, Sparkles, Swords, Trash2, Wand2, Wrench, X } from 'lucide-react';
 import { ART_ASSETS } from '../assets/art';
-import { BALANCE, JOB_NAMES } from '../game/data';
+import { BALANCE, ELEMENT_NAMES, JOB_NAMES, describeSpecial } from '../game/data';
 import { createItemFromTemplate, getScrollLearnStatus } from '../game/combat';
 import {
+  formatAffixLabel,
+  getAffixTransferCost,
+  getDismantleYield,
+  getElementEnchantCost,
   getForgeUpgradeCost,
   getShopPrice,
   getShopStock,
@@ -16,7 +20,7 @@ import {
   sellAdvice,
   summarizeSellAdvice,
 } from '../game/equipPreview';
-import type { ArmorItem, GameItem, GameState, WeaponItem } from '../game/types';
+import type { ArmorItem, ElementType, GameItem, GameState, WeaponItem } from '../game/types';
 
 interface ShopModalProps {
   state: GameState;
@@ -25,9 +29,20 @@ interface ShopModalProps {
   onRefreshShop: () => void;
   onBuyUtility: (kind: 'torch' | 'waystone') => void;
   onUpgradeGear: (slot: 'weapon' | 'armor') => void;
+  onDismantleItem: (item: WeaponItem | ArmorItem) => void;
+  onTransferAffix: (affixId: string, slot: 'weapon' | 'armor') => void;
+  onEnchantWeapon: (element: Exclude<ElementType, 'physical' | 'poison'>) => void;
   onSell: (item: GameItem, sellAll?: boolean) => void;
   onSellRecommended: () => void;
 }
+
+const ENCHANT_ELEMENTS: Array<Exclude<ElementType, 'physical' | 'poison'>> = [
+  'fire',
+  'ice',
+  'lightning',
+  'holy',
+  'shadow',
+];
 
 export const ShopModal: React.FC<ShopModalProps> = ({
   state,
@@ -36,11 +51,14 @@ export const ShopModal: React.FC<ShopModalProps> = ({
   onRefreshShop,
   onBuyUtility,
   onUpgradeGear,
+  onDismantleItem,
+  onTransferAffix,
+  onEnchantWeapon,
   onSell,
   onSellRecommended,
 }) => {
   const player = state.player;
-  const [mode, setMode] = useState<'buy' | 'forge' | 'sell'>('buy');
+  const [mode, setMode] = useState<'buy' | 'forge' | 'dismantle' | 'sell'>('buy');
   const [cat, setCat] = useState<'all' | 'potion' | 'weapon' | 'armor' | 'scroll'>('all');
   const [hoverGear, setHoverGear] = useState<WeaponItem | ArmorItem | null>(null);
 
@@ -95,7 +113,8 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                 {(player.talents.fortune ?? 0) >= 3 && (
                   <span className="text-emerald-400"> · 秘宝Lv.3 额外9折已生效</span>
                 )}{' '}
-                · 持有金币 <span className="font-mono-num text-yellow-400">{player.gold}</span>
+                · 金币 <span className="font-mono-num text-yellow-400">{player.gold}</span> · 精华{' '}
+                <span className="font-mono-num text-violet-300">{player.essence ?? 0}</span>
               </div>
             </div>
           </div>
@@ -127,6 +146,16 @@ export const ShopModal: React.FC<ShopModalProps> = ({
             >
               <Hammer className="w-3.5 h-3.5 text-orange-400" />
               <span>铁匠锻造</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('dismantle')}
+              className={`rpg-btn px-3.5 py-1.5 rounded text-xs ${
+                mode === 'dismantle' ? 'border-amber-400 bg-[#252d3f] text-amber-200' : ''
+              }`}
+            >
+              <Wrench className="w-3.5 h-3.5 text-violet-400" />
+              <span>分解与附魔</span>
             </button>
             <button
               type="button"
@@ -437,6 +466,161 @@ export const ShopModal: React.FC<ShopModalProps> = ({
                   );
                 })}
               </div>
+            ) : mode === 'dismantle' ? (
+              (() => {
+                const bagGear: Array<WeaponItem | ArmorItem> = [
+                  ...player.inventory.weapons,
+                  ...player.inventory.armors,
+                ];
+                const transferCost = getAffixTransferCost(player);
+                const enchantCost = getElementEnchantCost(player);
+                const affixes = player.storedAffixes ?? [];
+                const essence = player.essence ?? 0;
+
+                return (
+                  <div className="space-y-4">
+                    {/* Resource & Element Enchant */}
+                    <div className="bg-[#0e131c] border border-[#2f3b4e] rounded-lg p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-violet-200 flex items-center gap-1.5">
+                          <Wand2 className="w-3.5 h-3.5 text-violet-400" />
+                          <span>武器元素附魔（{enchantCost.essence} 精华 + {enchantCost.gold}G）</span>
+                        </span>
+                        <span className="font-mono-num text-slate-300">
+                          当前持有：<span className="text-violet-300">{essence} 精华</span> ·{' '}
+                          <span className="text-yellow-400">{player.gold}G</span>
+                        </span>
+                      </div>
+                      {player.weapon.isEmpty ? (
+                        <div className="text-xs text-slate-400">当前未装备武器，请先装备武器再进行附魔。</div>
+                      ) : (
+                        <>
+                          <div className="text-xs text-slate-300">
+                            当前武器：<span className="font-semibold text-amber-100">{player.weapon.name}</span> · 属性：{' '}
+                            <span className="text-amber-300 font-semibold">
+                              {player.weapon.element ? ELEMENT_NAMES[player.weapon.element] : '纯物理'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ENCHANT_ELEMENTS.map((elem) => {
+                              const same = player.weapon.element === elem;
+                              const canPay = essence >= enchantCost.essence && player.gold >= enchantCost.gold;
+                              return (
+                                <button
+                                  key={elem}
+                                  type="button"
+                                  disabled={same || !canPay}
+                                  onClick={() => onEnchantWeapon(elem)}
+                                  className={`rpg-btn px-2.5 py-1.5 rounded text-xs ${
+                                    same ? 'border-amber-400 text-amber-200 bg-[#252d3f]' : ''
+                                  }`}
+                                >
+                                  <span>{same ? `当前:${ELEMENT_NAMES[elem]}` : `附魔·${ELEMENT_NAMES[elem]}`}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Stored Affixes -> Transplant */}
+                    <div className="bg-[#0e131c] border border-[#2f3b4e] rounded-lg p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-amber-200">
+                          词条库与移植（{affixes.length}/{BALANCE.MAX_STORED_AFFIXES} · 每次 {transferCost.essence} 精华 + {transferCost.gold}G）
+                        </span>
+                        <span className="text-[11px] text-slate-400">每件装备最多 {BALANCE.MAX_ITEM_SPECIAL_KEYS} 个词条</span>
+                      </div>
+                      {affixes.length === 0 ? (
+                        <div className="text-xs text-slate-400">
+                          暂无已提取词条。分解带有特殊词条的装备即可剥离词条存入此处。
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {affixes.map((af) => {
+                            const canPay = essence >= transferCost.essence && player.gold >= transferCost.gold;
+                            return (
+                              <div
+                                key={af.id}
+                                className="flex flex-wrap items-center justify-between gap-2 bg-[#161b26] border border-[#2f3748] rounded px-3 py-2 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <span className="font-bold text-amber-200">
+                                    {formatAffixLabel(af.key, af.value)}
+                                  </span>
+                                  <span className="text-slate-400 ml-2">来自「{af.sourceName}」</span>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={player.weapon.isEmpty || !canPay}
+                                    onClick={() => onTransferAffix(af.id, 'weapon')}
+                                    className="rpg-btn px-2.5 py-1 rounded text-[11px]"
+                                  >
+                                    移植武器
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={player.armor.isEmpty || !canPay}
+                                    onClick={() => onTransferAffix(af.id, 'armor')}
+                                    className="rpg-btn px-2.5 py-1 rounded text-[11px]"
+                                  >
+                                    移植护甲
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Backpack Gear Dismantle */}
+                    <div className="space-y-2">
+                      <div className="text-xs font-bold text-slate-200">分解背包装备 ({bagGear.length})</div>
+                      {bagGear.length === 0 ? (
+                        <div className="text-xs text-slate-400 py-4 text-center">背包里暂无可用于分解的武器或护甲。</div>
+                      ) : (
+                        bagGear.map((it) => {
+                          const yld = getDismantleYield(it);
+                          return (
+                            <div
+                              key={it.itemId}
+                              onMouseEnter={() => setHoverGear(it)}
+                              className="flex items-center justify-between gap-3 p-2.5 rounded border bg-[#161b26] border-[#2f3748]"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-100">
+                                  {it.name}
+                                  {(it.upgradeLevel ?? 0) > 0 && (
+                                    <span className="ml-1 font-mono-num text-amber-300">+{it.upgradeLevel}</span>
+                                  )}
+                                  {it.itemType === 'weapon' && it.element && (
+                                    <span className="ml-2 text-amber-300">· {ELEMENT_NAMES[it.element]}属性</span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-400 mt-0.5 font-mono-num">
+                                  {describeSpecial(it.special) || '无特殊词条'} · 分解得 {yld.essence} 精华
+                                  {yld.affix ? ` + 提取「${formatAffixLabel(yld.affix.key, yld.affix.value)}」` : ''}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => onDismantleItem(it)}
+                                className="rpg-btn px-3 py-1.5 rounded text-xs border-violet-500/60 text-violet-200 shrink-0"
+                              >
+                                <Wrench className="w-3.5 h-3.5 text-violet-400" />
+                                <span className="font-mono-num">分解 +{yld.essence} 精华</span>
+                              </button>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                );
+              })()
             ) : bagItems.length === 0 ? (
               <div className="text-xs text-slate-400 py-8 text-center">背包空空如也。</div>
             ) : (

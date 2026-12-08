@@ -22,6 +22,7 @@ interface MapControlsPanelProps {
   onRevisit: () => void;
   onOpenInventory: () => void;
   onOpenStatus: () => void;
+  onOpenLogs: () => void;
   onUseTorch: () => void;
   onUseWaystone: () => void;
 }
@@ -45,12 +46,15 @@ export const MapControlsPanel: React.FC<MapControlsPanelProps> = ({
   onRevisit,
   onOpenInventory,
   onOpenStatus,
+  onOpenLogs,
   onUseTorch,
   onUseWaystone,
 }) => {
-  const logEndRef = useRef<HTMLDivElement | null>(null);
+  const logBoxRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    logEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    if (logBoxRef.current) {
+      logBoxRef.current.scrollTop = logBoxRef.current.scrollHeight;
+    }
   }, [logs.length]);
 
   const nearby = countNearbyDanger(state.map, state.playerPos[0], state.playerPos[1]);
@@ -241,14 +245,24 @@ export const MapControlsPanel: React.FC<MapControlsPanelProps> = ({
 
       {/* Adventure Log */}
       <div className="rpg-panel rounded-lg p-3.5 flex-1 min-h-[160px] flex flex-col">
-        <div className="text-xs font-bold text-slate-300 mb-2">冒险日志</div>
-        <div className="flex-1 overflow-y-auto max-h-[210px] space-y-1 pr-1 text-xs leading-relaxed">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-xs font-bold text-slate-300">冒险日志</span>
+          <button
+            type="button"
+            onClick={onOpenLogs}
+            className="text-[11px] text-amber-300 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+          >
+            完整日志 [L] ({logs.length})
+          </button>
+        </div>
+        <div ref={logBoxRef} className="flex-1 overflow-y-auto max-h-[210px] space-y-1 pr-1 text-xs leading-relaxed">
           {logs.slice(-36).map((entry) => (
             <div key={entry.id} className={TONE_CLASS[entry.tone]}>
-              {entry.text}
+              {entry.time && <span className="font-mono-num text-[10px] text-slate-500 mr-1.5">{entry.time}</span>}
+              {' '}
+              <span>{entry.text}</span>
             </div>
           ))}
-          <div ref={logEndRef} />
         </div>
       </div>
     </div>

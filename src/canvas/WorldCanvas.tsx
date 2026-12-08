@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { zoneName, zoneOf } from '../game/engine';
-import { MapTileType, type BountyItem, type GameMapState, type JobId } from '../game/types';
+import { BIOME_INFO } from '../game/data';
+import { biomeOf, zoneName, zoneOf } from '../game/engine';
+import { MapTileType, type BiomeId, type BountyItem, type GameMapState, type JobId } from '../game/types';
 import { getHeroSprite, getMapMarkerSprite } from './pixelSprites';
 
 interface WorldCanvasProps {
@@ -62,6 +63,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
     y: number;
     label: string;
     zone: string;
+    biomeName: string;
+    biomeEffect: string;
     explored: boolean;
     visited: boolean;
     isElite: boolean;
@@ -79,29 +82,51 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
 
     for (let y = 0; y < 10; y++) {
       for (let x = 0; x < 10; x++) {
-        const z = zoneOf(x, y);
+        const biome: BiomeId = biomeOf(map, x, y);
         const px = x * TILE_SIZE;
         const py = y * TILE_SIZE;
         const v = tileNoise(x, y, 1);
 
-        if (z === 'outer') {
+        if (biome === 'meadow') {
           bctx.fillStyle = v > 0.5 ? '#26392c' : '#213327';
           bctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-          // Pixel grass tufts / pebbles
           for (let i = 0; i < 6; i++) {
             const gx = px + 6 + Math.floor(tileNoise(x, y, i + 10) * (TILE_SIZE - 14));
             const gy = py + 6 + Math.floor(tileNoise(x, y, i + 20) * (TILE_SIZE - 14));
             bctx.fillStyle = i % 2 === 0 ? '#36523b' : '#4a5568';
             bctx.fillRect(gx, gy, 4, 2);
           }
-        } else if (z === 'mid') {
-          bctx.fillStyle = v > 0.5 ? '#1f2838' : '#1b2230';
+        } else if (biome === 'swamp') {
+          bctx.fillStyle = v > 0.5 ? '#1c2b21' : '#17241c';
+          bctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          bctx.fillStyle = '#2d4a26';
+          bctx.fillRect(px + 10, py + 12, 16, 8);
+          for (let i = 0; i < 5; i++) {
+            const gx = px + 6 + Math.floor(tileNoise(x, y, i + 15) * (TILE_SIZE - 14));
+            const gy = py + 6 + Math.floor(tileNoise(x, y, i + 25) * (TILE_SIZE - 14));
+            bctx.fillStyle = i % 2 === 0 ? '#4d7c0f' : '#365314';
+            bctx.fillRect(gx, gy, 4, 3);
+          }
+        } else if (biome === 'frost') {
+          bctx.fillStyle = v > 0.5 ? '#1b2c3d' : '#162433';
           bctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
           for (let i = 0; i < 5; i++) {
             const gx = px + 6 + Math.floor(tileNoise(x, y, i + 30) * (TILE_SIZE - 14));
             const gy = py + 6 + Math.floor(tileNoise(x, y, i + 40) * (TILE_SIZE - 14));
-            bctx.fillStyle = i % 2 === 0 ? '#2b3950' : '#31443a';
-            bctx.fillRect(gx, gy, 4, 3);
+            bctx.fillStyle = i % 2 === 0 ? '#38bdf8' : '#7dd3fc';
+            bctx.fillRect(gx, gy, 4, 2);
+          }
+        } else if (biome === 'ruins') {
+          bctx.fillStyle = v > 0.5 ? '#231f33' : '#1c192b';
+          bctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          bctx.fillStyle = '#312b4a';
+          bctx.fillRect(px + 8, py + 8, 12, 12);
+          bctx.fillRect(px + 34, py + 32, 12, 10);
+          for (let i = 0; i < 4; i++) {
+            const gx = px + 8 + Math.floor(tileNoise(x, y, i + 42) * (TILE_SIZE - 16));
+            const gy = py + 8 + Math.floor(tileNoise(x, y, i + 52) * (TILE_SIZE - 16));
+            bctx.fillStyle = i === 0 ? '#7e22ce' : '#4c1d95';
+            bctx.fillRect(gx, gy, 3, 3);
           }
         } else {
           bctx.fillStyle = v > 0.5 ? '#25191d' : '#1d1418';
@@ -109,7 +134,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
           for (let i = 0; i < 5; i++) {
             const gx = px + 6 + Math.floor(tileNoise(x, y, i + 50) * (TILE_SIZE - 14));
             const gy = py + 6 + Math.floor(tileNoise(x, y, i + 60) * (TILE_SIZE - 14));
-            bctx.fillStyle = i === 0 ? '#7c2d12' : '#3a2429';
+            bctx.fillStyle = i === 0 ? '#c2410c' : '#3a2429';
             bctx.fillRect(gx, gy, 5, 2);
           }
         }
@@ -121,7 +146,7 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       }
     }
     bgCanvasRef.current = bg;
-  }, []);
+  }, [map.biomes]);
 
   useEffect(() => {
     let rafId = 0;
@@ -343,11 +368,14 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
       : base === MapTileType.ITEM && map.valuableTreasures.some(([tx, ty]) => tx === x && ty === y)
       ? '珍贵宝箱'
       : TILE_LABELS[base] ?? '未知地点';
+    const biomeSpec = BIOME_INFO[biomeOf(map, x, y)];
     setHoverInfo({
       x,
       y,
       label,
       zone: zoneName(zoneOf(x, y)),
+      biomeName: biomeSpec.name,
+      biomeEffect: biomeSpec.shortEffect,
       explored,
       visited,
       isElite,
@@ -393,7 +421,8 @@ export const WorldCanvas: React.FC<WorldCanvasProps> = ({
             </span>
           </div>
           <div className="text-[11px] text-slate-400 mt-0.5">
-            {hoverInfo.zone} · {hoverInfo.visited ? '已踏足' : hoverInfo.explored ? '已侦察（点击相邻格移动）' : '未探索'}
+            {hoverInfo.zone} · {hoverInfo.explored ? `${hoverInfo.biomeName} (${hoverInfo.biomeEffect})` : '迷雾地形'} ·{' '}
+            {hoverInfo.visited ? '已踏足' : hoverInfo.explored ? '已侦察' : '未探索'}
           </div>
         </div>
       )}

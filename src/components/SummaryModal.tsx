@@ -75,11 +75,15 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
             <span className="text-slate-400">倒下次数</span>
             <span className="font-mono-num text-slate-400">{state.stats.deaths}</span>
           </div>
-          <div className="flex justify-between col-span-2 pt-1.5 border-t border-[#222938]">
+          <div className="flex justify-between pt-1.5 border-t border-[#222938]">
             <span className="text-slate-400">灰烬主宰</span>
             <span className={state.bossDefeated ? 'text-emerald-400 font-semibold' : 'text-rose-300'}>
               {state.bossDefeated ? '已讨伐' : '尚未讨伐'}
             </span>
+          </div>
+          <div className="flex justify-between pt-1.5 border-t border-[#222938]">
+            <span className="text-slate-400">地图种子</span>
+            <span className="font-mono-num text-slate-300">{state.mapSeed ?? '—'}</span>
           </div>
         </div>
 

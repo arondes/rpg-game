@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, PlusCircle, Sparkles, UserCheck, X } from 'lucide-react';
+import { Flame, Gem, PlusCircle, RotateCcw, Sparkles, UserCheck, X } from 'lucide-react';
 import {
   activeSets,
   getCritMultiplier,
@@ -7,7 +7,8 @@ import {
   getSpellMpCost,
   getSpellRole,
 } from '../game/combat';
-import { JOB_NAMES, SPELL_BOOK, TALENT_INFO } from '../game/data';
+import { JOB_NAMES, RELIC_CATALOG, SPELL_BOOK, TALENT_INFO } from '../game/data';
+import { getAllocatedTalentPoints, getTalentResetCost } from '../game/engine';
 import { EquipPreview } from '../game/equipPreview';
 import type { PlayerState, TalentKey } from '../game/types';
 
@@ -15,12 +16,21 @@ interface StatusModalProps {
   player: PlayerState;
   onClose: () => void;
   onAllocateTalent: (key: TalentKey) => void;
+  onResetTalents?: () => void;
 }
 
-export const StatusModal: React.FC<StatusModalProps> = ({ player, onClose, onAllocateTalent }) => {
+export const StatusModal: React.FC<StatusModalProps> = ({
+  player,
+  onClose,
+  onAllocateTalent,
+  onResetTalents,
+}) => {
   const snap = EquipPreview.snapshot(player);
   const sets = activeSets(player);
   const critMult = Math.round(getCritMultiplier(player) * 100);
+  const allocatedTalents = getAllocatedTalentPoints(player);
+  const resetCost = getTalentResetCost(player);
+  const ownedRelics = player.relics ?? [];
 
   return (
     <div className="fixed inset-0 z-40 bg-black/75 flex items-center justify-center p-4">
@@ -92,11 +102,50 @@ export const StatusModal: React.FC<StatusModalProps> = ({ player, onClose, onAll
               )}
             </div>
 
+            {/* Relics */}
+            <div className="bg-[#0d1118] border border-[#343c4d] rounded-lg p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-violet-200 flex items-center gap-1.5">
+                  <Gem className="w-3.5 h-3.5 text-violet-400" />
+                  <span>边境遗物 ({ownedRelics.length}/6)</span>
+                </span>
+                <span className="text-[11px] text-slate-400">精英首领 / 骑士奇遇获取</span>
+              </div>
+              {ownedRelics.length === 0 ? (
+                <div className="text-[11px] text-slate-500">尚未获得边境遗物。</div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {ownedRelics.map((rid) => {
+                    const spec = RELIC_CATALOG[rid];
+                    return (
+                      <div key={rid} className="bg-[#141923] border border-violet-500/35 rounded p-2 text-xs">
+                        <div className="font-bold text-violet-200">{spec.name}</div>
+                        <div className="text-[11px] text-slate-300 mt-0.5 leading-snug">{spec.desc}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {/* Talent Tree */}
             <div className="bg-[#0d1118] border border-[#343c4d] rounded-lg p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-bold text-amber-200">冒险者天赋 ({TALENT_INFO.length}系)</span>
-                <span className="font-mono-num text-emerald-400">可用天赋点：{player.talentPoints}</span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-num text-emerald-400">可用天赋点：{player.talentPoints}</span>
+                  {onResetTalents && (
+                    <button
+                      type="button"
+                      disabled={allocatedTalents <= 0 || player.gold < resetCost}
+                      onClick={onResetTalents}
+                      className="rpg-btn px-2 py-1 rounded text-[11px] border-amber-500/50 text-amber-200"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>{allocatedTalents > 0 ? `洗点重置 (${resetCost}G)` : '洗点重置'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
